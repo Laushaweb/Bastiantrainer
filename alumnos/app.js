@@ -414,6 +414,17 @@
   }
   function ejListo(e) { return regsHoy(e.id).length >= e.series; }
 
+  // Estado de la mensualidad bajo el saludo (los coaches no tienen mensualidad)
+  function lineaPlan(p) {
+    if (p.rol === 'admin') return '';
+    var e = estadoDe(p), txt, color = 'var(--texto-suave)';
+    if (e !== 'activo') { txt = e === 'vencido' ? 'Mensualidad vencida el ' + fmtFecha(p.vence) : 'Mensualidad inactiva'; color = 'var(--error)'; }
+    else if (!p.vence) txt = 'Mensualidad activa';
+    else if (p.vence === hoy()) { txt = 'Tu mensualidad vence hoy'; color = 'var(--alerta)'; }
+    else txt = 'Mensualidad activa hasta el ' + fmtFecha(p.vence);
+    return '<p class="peq" style="margin:4px 0 0;color:' + color + '">' + esc(txt) + '</p>';
+  }
+
   function renderAlumno() {
     mostrarCabecera(true);
     var cambiar = document.getElementById('btn-cambiar-vista');
@@ -424,7 +435,7 @@
     if (S.previa) html += '<p class="msg" style="margin-top:16px">Vista previa: así ve su rutina ' + esc(S.alumno.nombre) + '. Aquí no se guardan series.</p>';
     html += '<div class="saludo"><p class="suave peq" style="margin:0">' + esc(DIAS[diaSemanaHoy()]) + ' ' + esc(fmtFecha(hoy())) + '</p>' +
       '<h1 class="display">' + (S.previa ? 'Rutina de ' : 'Vamos, ') + esc(nombre) + '</h1>' +
-      (S.alumno.vence ? '<p class="suave peq" style="margin:4px 0 0">Plan activo hasta el ' + esc(fmtFecha(S.alumno.vence)) + '</p>' : '') + '</div>';
+      lineaPlan(S.alumno) + '</div>';
 
     if (!S.rutina.length) {
       app.innerHTML = html + '<div class="vacio tarjeta" style="margin-top:20px"><p style="margin:0">El profe todavía no carga tu rutina. Vuelve a revisar pronto.</p></div>';
@@ -1091,7 +1102,7 @@
     if (d.accion === 'hacer-coach' || d.accion === 'quitar-coach') {
       var hacer = d.accion === 'hacer-coach';
       if (!confirmar(t, hacer ? 'Toca de nuevo para hacerlo coach' : 'Toca de nuevo para quitarle los permisos')) return;
-      var cambios = hacer ? { rol: 'admin', activo: true } : { rol: 'alumno' };
+      var cambios = hacer ? { rol: 'admin', activo: true, vence: null } : { rol: 'alumno', activo: false, vence: null };
       return guardarYRecargar(api.actualizarPerfil(P.sel.id, cambios).then(function (n) {
         Object.assign(P.sel, n);
         var k = P.alumnos.findIndex(function (x) { return x.id === n.id; });
