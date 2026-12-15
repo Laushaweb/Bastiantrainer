@@ -343,8 +343,7 @@
       '<p class="suave" style="margin:0 0 16px">' + (vencido ?
         'Renueva con el profe y vuelves a ver tu rutina y tu historial, tal como lo dejaste.' :
         'Elige un plan y escríbele al profe. Cuando confirme tu pago, tu rutina aparece aquí sola, no tienes que recargar.') + '</p>' +
-      '<a class="boton ancho" href="' + wa(msgGeneral) + '" target="_blank" rel="noopener">' + ic('whatsapp') + 'Escribirle al profe</a>' +
-      '<p class="peq suave" style="margin:10px 0 0;text-align:center">Si no responde al tiro, no te preocupes: tu cuenta ya quedó creada.</p></div>' +
+      '<a class="boton ancho" href="' + wa(msgGeneral) + '" target="_blank" rel="noopener">' + ic('whatsapp') + 'Escribirle al profe</a></div>' +
       '<section class="seccion" id="planes-alumno"><h3>Planes y precios</h3><p class="suave peq">Cargando planes…</p></section>';
     vigilarActivacion();
     cargarPlanes().then(function (planes) {
