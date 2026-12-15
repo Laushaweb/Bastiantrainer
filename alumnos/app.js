@@ -215,6 +215,7 @@
       '<div class="msg">Esta es una demo. Elige cómo quieres entrar:</div>' +
       '<div class="acciones" style="flex-direction:column">' +
       '<button class="boton ancho" type="button" data-demo="a1">Entrar como alumna (Camila)</button>' +
+      '<button class="boton boton-borde ancho" type="button" data-demo="a2">Entrar como alumno nuevo (sin mensualidad)</button>' +
       '<button class="boton boton-borde ancho" type="button" data-demo="p1">Entrar como profe</button></div>' : '';
     app.innerHTML =
       '<section class="login">' +
@@ -234,7 +235,7 @@
         '<button class="boton ancho" type="submit">' + (modo === 'crear' ? 'Crear mi cuenta' : 'Ingresar') + '</button>' +
         '</form>' +
         (modo === 'entrar' ? '<p class="peq suave" style="margin:14px 0 0;text-align:center">¿Olvidaste tu clave? <a href="' + wa('Hola Bastian, olvidé mi clave de la zona de alumnos') + '" target="_blank" rel="noopener">Escríbele al profe</a></p>' :
-          '<p class="peq suave" style="margin:14px 0 0">Tu cuenta queda pendiente hasta que el profe la active.</p>')) +
+          '<p class="peq suave" style="margin:14px 0 0">Entras al tiro. Tu rutina aparece cuando el profe active tu mensualidad.</p>')) +
       '</div>' +
       '<p style="text-align:center;margin-top:20px"><a href="../" class="peq">Volver a la página de inicio</a></p>' +
       '</section>';
@@ -275,6 +276,7 @@
       if (!p) { mostrarCabecera(true); app.innerHTML = '<div class="vacio"><p>No encontramos tu perfil. Escríbele al profe.</p></div>'; return; }
       S.perfil = p;
       mostrarCabecera(true);
+      dejarDeVigilar();
       if (p.rol === 'admin') return abrirPanel();
       S.alumno = p; S.previa = false;
       var e = estadoDe(p);
@@ -294,19 +296,75 @@
   }
   var ESTADO_TXT = { admin: 'Profe', pendiente: 'Pendiente', vencido: 'Vencido', activo: 'Activo' };
 
+  // ---------- Bienvenida sin mensualidad activa ----------
+  var planesCache = null, vigilar = null;
+  function cargarPlanes() {
+    if (planesCache) return Promise.resolve(planesCache);
+    return fetch('../contenido.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        planesCache = d && Array.isArray(d.planes) ? d.planes : [];
+        if (d && d.contacto && d.contacto.whatsapp) CFG.whatsapp = d.contacto.whatsapp;
+        return planesCache;
+      }).catch(function () { return []; });
+  }
+
+  function dejarDeVigilar() { clearInterval(vigilar); vigilar = null; }
+  // Revisa cada 20 s si el profe ya activó la cuenta; cuando pasa, muestra la rutina solo
+  function vigilarActivacion() {
+    dejarDeVigilar();
+    vigilar = setInterval(revisarActivacion, 20000);
+  }
+  async function revisarActivacion() {
+    if (!S.perfil || S.perfil.rol === 'admin') return dejarDeVigilar();
+    try {
+      var p = await api.perfil(S.perfil.id);
+      if (!p) return;
+      var e = estadoDe(p);
+      if (e === 'activo' || e === 'admin') {
+        dejarDeVigilar();
+        await iniciar({ id: p.id });
+        if (e === 'activo') aviso('¡Tu mensualidad está activa!');
+      }
+    } catch (er) { /* sin conexión: se reintenta en la próxima vuelta */ }
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && vigilar) revisarActivacion(); });
+
   function renderBloqueo(tipo) {
     var p = S.perfil;
-    var titulo = tipo === 'pendiente' ? '¡Ya casi, ' + esc(p.nombre.split(' ')[0] || '') + '!' : 'Tu plan venció';
-    var texto = tipo === 'pendiente' ?
-      'Tu cuenta está creada. El profe la activa apenas confirme tu pago, y ahí vas a ver tu rutina aquí.' :
-      'Tu plan venció el ' + esc(fmtFecha(p.vence)) + '. Renueva con el profe para volver a ver tu rutina.';
-    var msg = tipo === 'pendiente' ?
-      'Hola Bastian, me registré en la zona de alumnos con el correo ' + p.email :
-      'Hola Bastian, quiero renovar mi plan (' + p.email + ')';
-    app.innerHTML = '<div class="vacio"><h1 class="display" style="font-size:36px;margin-bottom:12px">' + titulo + '</h1>' +
-      '<p class="suave">' + texto + '</p>' +
-      '<a class="boton" style="margin-top:12px" href="' + wa(msg) + '" target="_blank" rel="noopener">' + ic('whatsapp') + 'Avisar al profe por WhatsApp</a>' +
-      '<p style="margin-top:20px"><button class="boton-texto" type="button" data-accion="recargar">Ya me activó, actualizar</button></p></div>';
+    var nombre = esc((p.nombre || '').split(' ')[0]);
+    var vencido = tipo === 'vencido';
+    var msgGeneral = vencido ? 'Hola Bastian, quiero renovar mi mensualidad (' + p.email + ')' :
+      'Hola Bastian, me creé una cuenta en la zona de alumnos (' + p.email + ') y quiero empezar a entrenar';
+    app.innerHTML =
+      '<div class="saludo"><p class="suave peq" style="margin:0">Tu zona de alumno</p>' +
+      '<h1 class="display">' + (vencido ? 'Hola de nuevo, ' : 'Bienvenido, ') + nombre + '</h1></div>' +
+      '<div class="tarjeta" style="margin-top:16px;border-left:3px solid ' + (vencido ? 'var(--error)' : 'var(--alerta)') + '">' +
+      '<p style="margin:0 0 4px;font-weight:700;font-size:18px">' + (vencido ? 'Tu mensualidad venció el ' + esc(fmtFecha(p.vence)) : 'Aún no tienes una mensualidad activa') + '</p>' +
+      '<p class="suave" style="margin:0 0 16px">' + (vencido ?
+        'Renueva con el profe y vuelves a ver tu rutina y tu historial, tal como lo dejaste.' :
+        'Elige un plan y escríbele al profe. Cuando confirme tu pago, tu rutina aparece aquí sola, no tienes que recargar.') + '</p>' +
+      '<a class="boton ancho" href="' + wa(msgGeneral) + '" target="_blank" rel="noopener">' + ic('whatsapp') + 'Escribirle al profe</a>' +
+      '<p class="peq suave" style="margin:10px 0 0;text-align:center">Si no responde al tiro, no te preocupes: tu cuenta ya quedó creada.</p></div>' +
+      '<section class="seccion" id="planes-alumno"><h3>Planes y precios</h3><p class="suave peq">Cargando planes…</p></section>';
+    vigilarActivacion();
+    cargarPlanes().then(function (planes) {
+      var sec = document.getElementById('planes-alumno');
+      if (!sec) return;
+      if (!planes.length) {
+        sec.innerHTML = '<h3>Planes y precios</h3><p><a href="../#planes">Ver planes en la página de inicio</a></p>';
+        return;
+      }
+      sec.innerHTML = '<h3>Planes y precios</h3>' + planes.map(function (pl) {
+        var precios = (pl.precios || []).map(function (x) {
+          return '<li style="display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--borde)"><span>' + esc(x.detalle) + '</span><strong style="white-space:nowrap">' + esc(x.precio) + '</strong></li>';
+        }).join('');
+        return '<article class="tarjeta" style="margin-bottom:12px">' +
+          '<h4 class="display" style="font-size:24px;color:var(--acento);margin-bottom:6px">' + esc(pl.nombre) + '</h4>' +
+          (pl.descripcion ? '<p class="suave peq" style="margin:0 0 8px">' + esc(pl.descripcion) + '</p>' : '') +
+          '<ul style="list-style:none;margin:0 0 14px;padding:0">' + precios + '</ul>' +
+          '<a class="boton boton-borde ancho" href="' + wa('Hola Bastian, me interesa el plan ' + pl.nombre + ' (' + p.email + ')') + '" target="_blank" rel="noopener">Quiero este plan</a></article>';
+      }).join('');
+    });
   }
 
   // =====================================================================
@@ -826,7 +884,7 @@
   });
 
   document.getElementById('btn-salir').addEventListener('click', async function () {
-    cerrarTimer();
+    cerrarTimer(); dejarDeVigilar();
     await api.salir();
     S.perfil = null; S.alumno = null; S.previa = false; S.profe.sel = null; S.diaSel = null;
     renderLogin();
