@@ -46,7 +46,13 @@ where email = 'correo-del-profe@gmail.com';
 
 **Vencimiento:** cuando pasa la fecha, el alumno deja de ver la rutina y le aparece un botón para escribirle al profe.
 
-## 4. Editar la página de inicio
+## 4. Biblioteca de ejercicios
+
+Pestaña **Biblioteca** del panel: cada ejercicio se guarda una vez con nivel (fácil, intermedio, difícil), músculo, video, indicaciones y series/reps/descanso sugeridos. Viene precargada con 65 ejercicios básicos (sin video).
+
+Al armar una rutina, en cada día: **+ Desde la biblioteca** → buscar o filtrar → tocar el ejercicio (se pueden agregar varios seguidos). En cada rutina solo se ajustan series, reps, descanso y una nota extra para ese alumno; el nombre, video e indicaciones vienen de la biblioteca y se actualizan solos.
+
+## 4b. Editar la página de inicio
 
 En el panel del profe, la pestaña **Mi página** permite cambiar textos, precios, planes, pasos, contacto y fotos (se suben desde el teléfono). Los cambios se publican al tocar **Guardar cambios**.
 

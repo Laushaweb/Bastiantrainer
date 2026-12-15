@@ -144,9 +144,16 @@
   .registros-dia p{margin:0 0 4px;font-size:14px}
 
   /* Pestañas del panel */
-  .segmento{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0 16px;border:1px solid var(--borde);background:var(--tarjeta)}
-  .segmento button{min-height:46px;border:0;background:none;font-weight:700;color:var(--texto-suave);cursor:pointer}
+  .segmento{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:14px 0 16px;border:1px solid var(--borde);background:var(--tarjeta)}
+  .segmento button{min-height:46px;padding:0 4px;font-size:15px;border:0;background:none;font-weight:700;color:var(--texto-suave);cursor:pointer}
   .segmento button[aria-selected="true"]{background:var(--acento);color:var(--fondo)}
+
+  @media (max-width:440px){.segmento{grid-template-columns:repeat(2,minmax(0,1fr))}.segmento button+button{border-left:0}}
+  /* Biblioteca */
+  .agregar-ej{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px}
+  .picker{padding:14px 12px;background:var(--fondo-2);border-top:1px solid var(--borde)}
+  .picker .lista{max-height:420px;overflow-y:auto;border-top:1px solid var(--borde)}
+  .ej-meta .estado{font-size:11px;padding:1px 6px;margin-right:2px}
 
   /* Editor de la página */
   .sec-ed{background:var(--tarjeta);border:1px solid var(--borde);margin-bottom:10px}

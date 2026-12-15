@@ -80,6 +80,22 @@
     return m;
   }
 
+  // ---------- Biblioteca: textos y ayudas ----------
+  var NIVELES = { facil: 'Fácil', intermedio: 'Intermedio', dificil: 'Difícil' };
+  var NIVEL_CLASE = { facil: 'activo', intermedio: 'pendiente', dificil: 'vencido' };
+  var GRUPOS = ['Pierna', 'Glúteo', 'Pecho', 'Espalda', 'Hombro', 'Bíceps', 'Tríceps', 'Core', 'Cardio', 'Cuerpo completo', 'Otro'];
+  function sinTildes(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  // Un ejercicio vinculado toma nombre, video e indicaciones de la biblioteca (siempre al día)
+  function resolverBib(dias) {
+    dias.forEach(function (d) {
+      (d.ejercicios || []).forEach(function (e) {
+        var b = e.biblioteca; delete e.biblioteca;
+        if (b) { e.nombre = b.nombre; e.video = b.video; e.video_formato = b.video_formato; e.notas_bib = b.notas; e.nivel = b.nivel; e.grupo = b.grupo; }
+      });
+    });
+    return dias;
+  }
+
   // =====================================================================
   //  Datos: Supabase (real) o demo (en memoria)
   // =====================================================================
@@ -96,9 +112,9 @@
       salir: async function () { await sb.auth.signOut(); },
       perfil: async function (id) { return ok(await sb.from('perfiles').select('*').eq('id', id).maybeSingle()); },
       rutina: async function (alumnoId) {
-        var d = ok(await sb.from('dias').select('*, ejercicios(*)').eq('alumno_id', alumnoId));
+        var d = ok(await sb.from('dias').select('*, ejercicios(*, biblioteca(*))').eq('alumno_id', alumnoId));
         d.sort(porOrden); d.forEach(function (x) { x.ejercicios.sort(porOrden); });
-        return d;
+        return resolverBib(d);
       },
       registros: async function (alumnoId, desde) {
         return ok(await sb.from('registros').select('*').eq('alumno_id', alumnoId).gte('fecha', desde).order('fecha', { ascending: false }).limit(2000));
@@ -126,6 +142,15 @@
       guardarPagina: async function (c) {
         return ok(await sb.from('pagina').update({ contenido: c, actualizado: new Date().toISOString() }).eq('id', 1).select('actualizado').single());
       },
+      biblioteca: async function () { return ok(await sb.from('biblioteca').select('*').order('nombre')); },
+      guardarBiblioteca: async function (b) {
+        var id = b.id, c = Object.assign({}, b); delete c.id;
+        var r = ok(id ? await sb.from('biblioteca').update(c).eq('id', id).select().single() : await sb.from('biblioteca').insert(c).select().single());
+        // deja al día la copia que guardan las rutinas (por si algún día se borra de la biblioteca)
+        if (id) ok(await sb.from('ejercicios').update({ nombre: r.nombre, video: r.video, video_formato: r.video_formato }).eq('biblioteca_id', id));
+        return r;
+      },
+      borrarBiblioteca: async function (id) { ok(await sb.from('biblioteca').delete().eq('id', id)); },
       subirFoto: async function (blob, nombre) {
         ok(await sb.storage.from('fotos').upload(nombre, blob, { contentType: blob.type || 'image/jpeg', cacheControl: '31536000', upsert: false }));
         return sb.storage.from('fotos').getPublicUrl(nombre).data.publicUrl;
@@ -143,7 +168,17 @@
         { id: 'a2', email: 'diego@demo.cl', nombre: 'Diego Flores', rol: 'alumno', activo: false, vence: null },
         { id: 'a3', email: 'javiera@demo.cl', nombre: 'Javiera Soto', rol: 'alumno', activo: true, vence: haceDias(5) }
       ],
-      dias: [], ejercicios: [], registros: []
+      dias: [], ejercicios: [], registros: [],
+      biblioteca: [['Sentadilla goblet', 'facil', 'Pierna', 3, '12', 60], ['Sentadilla con barra', 'intermedio', 'Pierna', 4, '8-10', 90],
+        ['Sentadilla frontal', 'dificil', 'Pierna', 4, '6-8', 120], ['Prensa 45°', 'facil', 'Pierna', 4, '12', 90],
+        ['Hip thrust', 'intermedio', 'Glúteo', 4, '10', 90], ['Puente de glúteos', 'facil', 'Glúteo', 3, '15', 45],
+        ['Flexiones', 'facil', 'Pecho', 3, '10-15', 60], ['Press banca', 'intermedio', 'Pecho', 4, '8-10', 120],
+        ['Fondos en paralelas', 'dificil', 'Pecho', 3, '8-10', 90], ['Jalón al pecho', 'facil', 'Espalda', 3, '12', 60],
+        ['Remo con barra', 'intermedio', 'Espalda', 4, '10', 90], ['Dominadas', 'dificil', 'Espalda', 4, '6-8', 120],
+        ['Elevaciones laterales', 'facil', 'Hombro', 3, '15', 45], ['Curl martillo', 'facil', 'Bíceps', 3, '12', 45],
+        ['Press francés', 'intermedio', 'Tríceps', 3, '10', 60], ['Plancha', 'facil', 'Core', 3, '30-40 s', 45],
+        ['Rueda abdominal', 'dificil', 'Core', 3, '8-10', 60], ['Burpees', 'intermedio', 'Cardio', 3, '10', 60]
+      ].map(function (x, i) { return { id: 500 + i, nombre: x[0], nivel: x[1], grupo: x[2], series: x[3], reps: x[4], descanso_seg: x[5], video: '', video_formato: 'vertical', notas: i === 1 ? 'Pecho arriba y rodillas hacia afuera.' : '' }; })
     };
     var plan = [
       ['Pierna', 1, [['Sentadilla con barra', 4, '10-12', 90, 'Baja con la espalda recta y el peso en los talones.'], ['Prensa 45°', 4, '12', 90, ''], ['Peso muerto rumano', 3, '10', 90, 'Rodillas apenas flectadas, baja la barra pegada a las piernas.'], ['Extensión de cuádriceps', 3, '15', 60, ''], ['Gemelos de pie', 4, '15', 45, '']]],
@@ -178,7 +213,11 @@
       perfil: function (id) { return res(D.perfiles.find(function (p) { return p.id === id; })); },
       rutina: function (aid) {
         var ds = D.dias.filter(function (d) { return d.alumno_id === aid; }).sort(porOrden);
-        return res(ds.map(function (d) { return Object.assign({}, d, { ejercicios: D.ejercicios.filter(function (e) { return e.dia_id === d.id; }).sort(porOrden) }); }));
+        return res(ds.map(function (d) {
+          return Object.assign({}, d, { ejercicios: D.ejercicios.filter(function (e) { return e.dia_id === d.id; }).sort(porOrden).map(function (e) {
+            return Object.assign({}, e, { biblioteca: D.biblioteca.find(function (b) { return b.id === e.biblioteca_id; }) || null });
+          }) });
+        })).then(resolverBib);
       },
       registros: function (aid, desde) { return res(D.registros.filter(function (r) { return r.alumno_id === aid && r.fecha >= desde; }).sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; })); },
       guardarRegistro: function (r) {
@@ -206,6 +245,13 @@
         });
       },
       guardarPagina: function (c) { D.pagina = { contenido: copia(c), actualizado: new Date().toISOString() }; return res(D.pagina); },
+      biblioteca: function () { return res(D.biblioteca.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre); })); },
+      guardarBiblioteca: function (b) { return guardar('biblioteca', b); },
+      borrarBiblioteca: function (id) {
+        D.biblioteca = D.biblioteca.filter(function (b) { return b.id !== id; });
+        D.ejercicios.forEach(function (e) { if (e.biblioteca_id === id) e.biblioteca_id = null; });
+        return res(null);
+      },
       subirFoto: function (blob) { return new Promise(function (r) { setTimeout(function () { r(URL.createObjectURL(blob)); }, 400); }); }
     };
   }
@@ -477,7 +523,7 @@
           ic('play') + (ver ? 'Ocultar video' : 'Ver cómo se hace') + '</button>';
         if (ver) h += tieneVideo ? iframeVideo(e.video, e.nombre, e.video_formato) : '<div class="sin-video">Aquí aparece el video de Drive o YouTube que suba el profe.</div>';
       }
-      h += (e.notas ? '<p class="notas">' + esc(e.notas) + '</p>' : '');
+      h += (e.notas_bib ? '<p class="notas">' + esc(e.notas_bib) + '</p>' : '') + (e.notas ? '<p class="notas">' + esc(e.notas) + '</p>' : '');
       var hoyR = regsHoy(e.id);
       var ant = sesionAnterior(e.id);
       var repsDef = primerNumero(e.reps);
@@ -576,9 +622,9 @@
   // =====================================================================
   function cabeceraPanel(activa) {
     return '<div class="saludo"><p class="suave peq" style="margin:0">Panel del profe</p>' +
-      '<h1 class="display">' + ({ pagina: 'Mi página', coaches: 'Coaches' }[activa] || 'Alumnos') + '</h1></div>' +
+      '<h1 class="display">' + ({ pagina: 'Mi página', coaches: 'Coaches', biblioteca: 'Biblioteca' }[activa] || 'Alumnos') + '</h1></div>' +
       '<div class="segmento" role="tablist" aria-label="Secciones del panel">' +
-      [['alumnos', 'Alumnos'], ['coaches', 'Coaches'], ['pagina', 'Mi página']].map(function (x) {
+      [['alumnos', 'Alumnos'], ['biblioteca', 'Biblioteca'], ['coaches', 'Coaches'], ['pagina', 'Mi página']].map(function (x) {
         return '<button type="button" role="tab" data-vista="' + x[0] + '" aria-selected="' + (activa === x[0]) + '">' + x[1] + '</button>';
       }).join('') + '</div>';
   }
@@ -586,6 +632,7 @@
   async function abrirPanel() {
     S.previa = false;
     if (S.profe.vista === 'pagina') return abrirPagina();
+    if (S.profe.vista === 'biblioteca' && !S.profe.sel) return abrirBiblioteca();
     document.getElementById('btn-cambiar-vista').classList.add('oculto');
     S.profe.alumnos = await api.alumnos();
     if (S.profe.sel) {
@@ -714,14 +761,16 @@
       d.ejercicios.forEach(function (x, j) {
         if (P.editEj === x.id) { h += formEjercicio(x, d.id); return; }
         h += '<div class="ej-ed"><span class="ej-info" data-editar-ej="' + x.id + '"><span class="ej-nombre" style="font-size:15px">' + (j + 1) + '. ' + esc(x.nombre) + '</span>' +
-          '<span class="ej-meta">' + x.series + ' × ' + esc(x.reps) + ' · ' + descansoTxt(x.descanso_seg) + (x.video ? (videoEmbed(x.video) ? ' · con video' : ' · link de video no válido') : ' · sin video') + '</span></span>' +
+          '<span class="ej-meta">' + x.series + ' × ' + esc(x.reps) + ' · ' + descansoTxt(x.descanso_seg) + (x.video ? (videoEmbed(x.video) ? ' · con video' : ' · link de video no válido') : ' · sin video') + (x.biblioteca_id ? ' · biblioteca' : '') + '</span></span>' +
           '<button class="icono" type="button" data-mover-ej="-1" data-id="' + x.id + '" aria-label="Subir ejercicio"' + (j === 0 ? ' disabled' : '') + '>' + ic('arriba') + '</button>' +
           '<button class="icono" type="button" data-mover-ej="1" data-id="' + x.id + '" aria-label="Bajar ejercicio"' + (j === d.ejercicios.length - 1 ? ' disabled' : '') + '>' + ic('abajo') + '</button>' +
           '<button class="icono" type="button" data-editar-ej="' + x.id + '" aria-label="Editar ejercicio">' + ic('editar') + '</button>' +
           '<button class="icono boton-peligro" type="button" data-borrar-ej="' + x.id + '" aria-label="Borrar ejercicio">' + ic('borrar') + '</button></div>';
       });
       if (P.editEj === 'nuevo-' + d.id) h += formEjercicio(null, d.id);
-      else h += '<div style="padding:8px 8px 8px 12px"><button class="boton-texto" type="button" data-nuevo-ej="' + d.id + '" style="color:var(--acento)">+ Agregar ejercicio</button></div>';
+      else if (P.picker === d.id) h += pickerHtml(d.id);
+      else h += '<div class="agregar-ej"><button class="boton boton-chico" type="button" data-picker="' + d.id + '">+ Desde la biblioteca</button>' +
+        '<button class="boton-texto" type="button" data-nuevo-ej="' + d.id + '" style="color:var(--acento)">+ Escribir uno nuevo</button></div>';
       h += '</div>';
     });
     if (P.nuevoDia) h += '<div class="dia-ed">' + formDia(null) + '</div>';
@@ -754,6 +803,7 @@
     }
     h += '</section>';
     app.innerHTML = h;
+    if (P.picker) pintarBib('pk');
     window.scrollTo(0, y);
   }
 
@@ -767,34 +817,154 @@
   }
 
   var DESCANSOS = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
-  function formEjercicio(x, diaId) {
-    x = x || { nombre: '', series: 3, reps: '10', descanso_seg: 60, video: '', video_formato: 'vertical', notas: '' };
-    var opciones = DESCANSOS.indexOf(x.descanso_seg) < 0 ? DESCANSOS.concat([x.descanso_seg]).sort(function (a, b) { return a - b; }) : DESCANSOS;
-    return '<form class="form-ej" data-form-ej="' + (x.id || 'nuevo') + '" data-dia="' + diaId + '">' +
-      '<div class="campo"><label for="e-nombre">Ejercicio</label><input id="e-nombre" required maxlength="80" placeholder="Sentadilla con barra" value="' + esc(x.nombre) + '"></div>' +
-      '<div class="fila-3"><div class="campo"><label for="e-series">Series</label><input id="e-series" type="number" inputmode="numeric" min="1" max="20" required value="' + x.series + '"></div>' +
-      '<div class="campo"><label for="e-reps">Reps</label><input id="e-reps" required maxlength="20" placeholder="10-12" value="' + esc(x.reps) + '"></div>' +
-      '<div class="campo"><label for="e-desc">Descanso</label><select id="e-desc">' + opciones.map(function (s) {
-        return '<option value="' + s + '"' + (s === x.descanso_seg ? ' selected' : '') + '>' + (s ? descansoTxt(s) : 'Ninguno') + '</option>';
-      }).join('') + '</select></div></div>' +
-      '<div class="campo"><label for="e-video">Link del video (Google Drive)</label><input id="e-video" type="url" inputmode="url" placeholder="https://drive.google.com/file/d/…" value="' + esc(x.video || '') + '">' +
+  function selectDescanso(id, valor) {
+    var opciones = DESCANSOS.indexOf(valor) < 0 ? DESCANSOS.concat([valor]).sort(function (a, b) { return a - b; }) : DESCANSOS;
+    return '<select id="' + id + '">' + opciones.map(function (s) {
+      return '<option value="' + s + '"' + (s === valor ? ' selected' : '') + '>' + (s ? descansoTxt(s) : 'Ninguno') + '</option>';
+    }).join('') + '</select>';
+  }
+  function camposSeries(pref, x) {
+    return '<div class="fila-3"><div class="campo"><label for="' + pref + '-series">Series</label><input id="' + pref + '-series" type="number" inputmode="numeric" min="1" max="20" required value="' + x.series + '"></div>' +
+      '<div class="campo"><label for="' + pref + '-reps">Reps</label><input id="' + pref + '-reps" required maxlength="20" placeholder="10-12" value="' + esc(x.reps) + '"></div>' +
+      '<div class="campo"><label for="' + pref + '-desc">Descanso</label>' + selectDescanso(pref + '-desc', x.descanso_seg) + '</div></div>';
+  }
+  function camposVideo(pref, x) {
+    return '<div class="campo"><label for="' + pref + '-video">Link del video (Google Drive o YouTube)</label><input id="' + pref + '-video" type="url" inputmode="url" placeholder="https://drive.google.com/file/d/…" value="' + esc(x.video || '') + '">' +
       '<span class="peq suave">En Drive: Compartir → "Cualquier persona con el enlace" → Copiar enlace.</span>' +
-      '<p class="peq oculto" id="e-video-error" style="color:var(--error);margin:4px 0 0"></p></div>' +
-      '<div class="campo"><label for="e-formato">Formato del video</label><select id="e-formato">' +
+      '<p class="peq oculto" id="' + pref + '-video-error" style="color:var(--error);margin:4px 0 0"></p></div>' +
+      '<div class="campo"><label for="' + pref + '-formato">Formato del video</label><select id="' + pref + '-formato">' +
       '<option value="vertical"' + (x.video_formato !== 'horizontal' ? ' selected' : '') + '>Vertical (celular parado)</option>' +
       '<option value="horizontal"' + (x.video_formato === 'horizontal' ? ' selected' : '') + '>Horizontal (celular acostado)</option></select>' +
-      '<div><button class="boton-texto" type="button" data-accion="probar-video" style="padding-left:0;color:var(--acento)">' + ic('play') + ' Probar video</button></div><div id="e-video-prev"></div></div>' +
+      '<div><button class="boton-texto" type="button" data-accion="probar-video" data-pref="' + pref + '" style="padding-left:0;color:var(--acento)">' + ic('play') + ' Probar video</button></div><div id="' + pref + '-video-prev"></div></div>';
+  }
+
+  function formEjercicio(x, diaId) {
+    // Vinculado a la biblioteca: solo se ajustan series, reps, descanso y una nota extra
+    if (x && x.biblioteca_id) {
+      return '<form class="form-ej" data-form-ej="' + x.id + '" data-dia="' + diaId + '" data-vinculado="1">' +
+        '<p style="margin:0 0 4px;font-weight:700;font-size:17px">' + esc(x.nombre) + '</p>' +
+        '<p class="peq suave" style="margin:0 0 14px">' + (x.nivel ? '<span class="estado ' + NIVEL_CLASE[x.nivel] + '">' + NIVELES[x.nivel] + '</span> ' : '') +
+        'De la biblioteca: el nombre, el video y las indicaciones se cambian en la pestaña Biblioteca y se actualizan solos aquí.</p>' +
+        camposSeries('e', x) +
+        '<div class="campo"><label for="e-notas">Nota extra para este alumno (opcional)</label><textarea id="e-notas" maxlength="500" placeholder="Usa 2 kg menos que la semana pasada">' + esc(x.notas || '') + '</textarea></div>' +
+        '<div class="acciones"><button class="boton" type="submit">Guardar</button><button class="boton boton-borde" type="button" data-accion="cancelar">Cancelar</button></div></form>';
+    }
+    x = x || { nombre: '', series: 3, reps: '10', descanso_seg: 60, video: '', video_formato: 'vertical', notas: '' };
+    return '<form class="form-ej" data-form-ej="' + (x.id || 'nuevo') + '" data-dia="' + diaId + '">' +
+      '<div class="campo"><label for="e-nombre">Ejercicio</label><input id="e-nombre" required maxlength="80" placeholder="Sentadilla con barra" value="' + esc(x.nombre) + '"></div>' +
+      camposSeries('e', x) + camposVideo('e', x) +
       '<div class="campo"><label for="e-notas">Indicaciones (opcional)</label><textarea id="e-notas" maxlength="500" placeholder="Baja lento, 3 segundos">' + esc(x.notas || '') + '</textarea></div>' +
       '<div class="acciones"><button class="boton" type="submit">Guardar ejercicio</button><button class="boton boton-borde" type="button" data-accion="cancelar">Cancelar</button></div></form>';
   }
 
-  function validarVideo() {
-    var v = document.getElementById('e-video').value.trim();
-    var err = document.getElementById('e-video-error');
+  function validarVideo(pref) {
+    pref = pref || 'e';
+    var v = document.getElementById(pref + '-video').value.trim();
+    var err = document.getElementById(pref + '-video-error');
     var malo = v && !videoEmbed(v);
     err.textContent = malo ? 'No reconozco ese link. Copia el enlace de compartir de Drive (o de YouTube).' : '';
     err.classList.toggle('oculto', !malo);
     return !malo;
+  }
+
+  // =====================================================================
+  //  Panel del profe: biblioteca de ejercicios
+  // =====================================================================
+  var BIB = { items: null, edit: null, f: { bib: { q: '', nivel: '', grupo: '' }, pk: { q: '', nivel: '', grupo: '' } } };
+  async function cargarBib(forzar) {
+    if (!BIB.items || forzar) BIB.items = await api.biblioteca();
+    return BIB.items;
+  }
+
+  function filtrosBibHtml(pref) {
+    var f = BIB.f[pref];
+    return '<div class="campo" style="margin-bottom:10px"><label for="' + pref + '-q" class="oculto">Buscar ejercicio</label>' +
+      '<input id="' + pref + '-q" type="search" placeholder="Buscar ejercicio" value="' + esc(f.q) + '"></div>' +
+      '<div class="filtros" role="group" aria-label="Filtrar por nivel" style="margin-bottom:10px">' +
+      [['', 'Todos'], ['facil', 'Fácil'], ['intermedio', 'Intermedio'], ['dificil', 'Difícil']].map(function (n) {
+        return '<button class="chip" type="button" data-fnivel="' + n[0] + '" data-fpref="' + pref + '" aria-pressed="' + (f.nivel === n[0]) + '">' + n[1] + '</button>';
+      }).join('') + '</div>' +
+      '<div class="campo"><label for="' + pref + '-grupo" class="oculto">Grupo muscular</label><select id="' + pref + '-grupo">' +
+      '<option value="">Todos los músculos</option>' + GRUPOS.map(function (g) { return '<option' + (f.grupo === g ? ' selected' : '') + '>' + g + '</option>'; }).join('') +
+      '</select></div>';
+  }
+
+  function filtrarBib(pref) {
+    var f = BIB.f[pref], q = sinTildes(f.q);
+    return (BIB.items || []).filter(function (b) {
+      if (f.nivel && b.nivel !== f.nivel) return false;
+      if (f.grupo && b.grupo !== f.grupo) return false;
+      return !q || sinTildes(b.nombre + ' ' + b.grupo).indexOf(q) >= 0;
+    });
+  }
+
+  function metaBib(b) {
+    return '<span class="estado ' + NIVEL_CLASE[b.nivel] + '">' + NIVELES[b.nivel] + '</span> ' + esc(b.grupo) + ' · ' + b.series + ' × ' + esc(b.reps) +
+      (b.video ? (videoEmbed(b.video) ? ' · con video' : ' · link no válido') : ' · sin video');
+  }
+
+  function pintarBib(pref) {
+    var ul = document.getElementById(pref + '-lista');
+    if (!ul) return;
+    if (!BIB.items) { ul.innerHTML = '<li class="suave" style="padding:14px 4px">Cargando biblioteca…</li>'; return; }
+    var items = filtrarBib(pref);
+    var cuenta = document.getElementById(pref + '-cuenta');
+    if (cuenta) cuenta.textContent = items.length + (items.length === 1 ? ' ejercicio' : ' ejercicios');
+    if (!items.length) { ul.innerHTML = '<li class="suave" style="padding:14px 4px">No hay ejercicios con ese filtro.</li>'; return; }
+    ul.innerHTML = items.map(function (b) {
+      if (pref === 'pk') {
+        return '<li><button class="alumno-fila" type="button" data-pick="' + b.id + '">' +
+          '<span class="ej-info"><span class="ej-nombre" style="font-size:15px">' + esc(b.nombre) + '</span><span class="ej-meta">' + metaBib(b) + '</span></span>' +
+          '<span style="color:var(--acento);font-weight:700;font-size:24px;padding:0 6px" aria-hidden="true">+</span></button></li>';
+      }
+      if (BIB.edit === b.id) return '<li>' + formBib(b) + '</li>';
+      return '<li><button class="alumno-fila" type="button" data-bib-editar="' + b.id + '">' +
+        '<span class="ej-info"><span class="ej-nombre" style="font-size:15px">' + esc(b.nombre) + '</span><span class="ej-meta">' + metaBib(b) + '</span></span>' +
+        '<span class="ej-flecha">' + ic('editar') + '</span></button></li>';
+    }).join('');
+  }
+
+  function pickerHtml(diaId) {
+    return '<div class="picker"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
+      '<strong>Agregar desde la biblioteca</strong><button class="boton boton-chico" type="button" data-accion="cerrar-picker">Listo</button></div>' +
+      filtrosBibHtml('pk') + '<p class="peq suave" id="pk-cuenta" style="margin:0 0 4px"></p>' +
+      '<ul class="lista" id="pk-lista"></ul>' +
+      '<p class="peq suave" style="margin:10px 0 0">Toca un ejercicio para sumarlo a este día. Puedes agregar varios seguidos.</p></div>';
+  }
+
+  async function abrirBiblioteca() {
+    S.profe.vista = 'biblioteca';
+    document.getElementById('btn-cambiar-vista').classList.add('oculto');
+    renderBiblioteca();
+    try { await cargarBib(true); } catch (e) { aviso(errorTxt(e)); }
+    pintarBib('bib');
+  }
+
+  function renderBiblioteca() {
+    mostrarCabecera(true);
+    app.innerHTML = cabeceraPanel('biblioteca') +
+      '<p class="suave" style="margin:0 0 14px">Tus ejercicios guardados una sola vez. Al armar una rutina los "llamas" desde aquí con su video e indicaciones.</p>' +
+      (BIB.edit === 'nuevo' ? formBib(null) : '<button class="boton ancho" type="button" data-accion="bib-nuevo" style="margin-bottom:16px">+ Nuevo ejercicio</button>') +
+      filtrosBibHtml('bib') + '<p class="peq suave" id="bib-cuenta" style="margin:0 0 4px"></p>' +
+      '<ul class="lista" id="bib-lista"></ul>';
+    pintarBib('bib');
+  }
+
+  function formBib(b) {
+    var x = b || { nombre: '', nivel: 'intermedio', grupo: 'Pierna', series: 3, reps: '10', descanso_seg: 60, video: '', video_formato: 'vertical', notas: '' };
+    var grupos = GRUPOS.indexOf(x.grupo) < 0 ? GRUPOS.concat([x.grupo]) : GRUPOS;
+    return '<form class="form-ej" data-form-bib="' + (b ? b.id : 'nuevo') + '" style="margin-bottom:12px;border:1px solid var(--borde)">' +
+      '<p style="margin:0 0 12px;font-weight:700">' + (b ? 'Editar ejercicio' : 'Nuevo ejercicio') + '</p>' +
+      '<div class="campo"><label for="b-nombre">Nombre</label><input id="b-nombre" required maxlength="80" placeholder="Sentadilla búlgara" value="' + esc(x.nombre) + '"></div>' +
+      '<div class="fila"><div class="campo"><label for="b-nivel">Nivel</label><select id="b-nivel">' +
+      Object.keys(NIVELES).map(function (k) { return '<option value="' + k + '"' + (x.nivel === k ? ' selected' : '') + '>' + NIVELES[k] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="campo"><label for="b-grupo">Músculo</label><select id="b-grupo">' +
+      grupos.map(function (g) { return '<option' + (x.grupo === g ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('') + '</select></div></div>' +
+      '<p class="peq suave" style="margin:-4px 0 8px">Series, reps y descanso sugeridos (se pueden ajustar en cada rutina):</p>' +
+      camposSeries('b', x) + camposVideo('b', x) +
+      '<div class="campo"><label for="b-notas">Indicaciones de técnica (opcional)</label><textarea id="b-notas" maxlength="500" placeholder="Espalda recta, baja en 3 segundos">' + esc(x.notas || '') + '</textarea></div>' +
+      '<div class="acciones"><button class="boton" type="submit">Guardar</button><button class="boton boton-borde" type="button" data-accion="bib-cancelar">Cancelar</button>' +
+      (b ? '<button class="boton-texto boton-peligro" type="button" data-bib-borrar="' + b.id + '">Borrar</button>' : '') + '</div></form>';
   }
 
   // Borrar pide un segundo toque (sin ventanas emergentes, funciona en todos los teléfonos)
@@ -840,7 +1010,7 @@
       var nd = await api.guardarDia({ alumno_id: P.sel.id, nombre: d.nombre, dia_semana: d.dia_semana, orden: base + i });
       for (var k = 0; k < d.ejercicios.length; k++) {
         var x = d.ejercicios[k];
-        await api.guardarEjercicio({ dia_id: nd.id, nombre: x.nombre, series: x.series, reps: x.reps, descanso_seg: x.descanso_seg, video: x.video, video_formato: x.video_formato || 'vertical', notas: x.notas, orden: k });
+        await api.guardarEjercicio({ dia_id: nd.id, nombre: x.nombre, series: x.series, reps: x.reps, descanso_seg: x.descanso_seg, video: x.video, video_formato: x.video_formato || 'vertical', notas: x.notas, biblioteca_id: x.biblioteca_id || null, orden: k });
       }
     }
   }
@@ -1058,7 +1228,7 @@
       if (d.vista === P.vista && !P.sel) return;
       if (P.vista === 'pagina' && hayCambios() && !confirmar(t, 'Tienes cambios sin guardar. Toca de nuevo para salir igual')) return;
       if (P.vista === 'pagina' && hayCambios()) { PG.datos = JSON.parse(PG.original); }
-      P.vista = d.vista; P.sel = null; window.scrollTo(0, 0);
+      P.vista = d.vista; P.sel = null; P.picker = null; BIB.edit = null; window.scrollTo(0, 0);
       return d.vista === 'pagina' ? abrirPagina() : abrirPanel();
     }
     // profe: editor de la página
@@ -1108,7 +1278,7 @@
     if (d.filtro) { P.filtro = d.filtro; return renderPanel(); }
     if (d.alumno) {
       P.sel = P.alumnos.find(function (a) { return a.id === d.alumno; });
-      P.editEj = null; P.editDia = null; P.nuevoDia = false;
+      P.editEj = null; P.editDia = null; P.nuevoDia = false; P.picker = null;
       window.scrollTo(0, 0);
       return cargarAlumnoProfe();
     }
@@ -1145,8 +1315,42 @@
       return guardarYRecargar(api.borrarDia(dd.id), 'Día borrado');
     }
     if (d.moverDia) return mover(P.rutina, +d.id, +d.moverDia, api.guardarDia);
-    if (d.nuevoEj) { P.editEj = 'nuevo-' + d.nuevoEj; P.editDia = null; P.nuevoDia = false; renderAlumnoProfe(); return document.getElementById('e-nombre').focus(); }
-    if (d.editarEj) { P.editEj = +d.editarEj; P.editDia = null; P.nuevoDia = false; renderAlumnoProfe(); return document.getElementById('e-nombre').focus(); }
+    if (d.nuevoEj) { P.editEj = 'nuevo-' + d.nuevoEj; P.picker = null; P.editDia = null; P.nuevoDia = false; renderAlumnoProfe(); return document.getElementById('e-nombre').focus(); }
+    // biblioteca dentro de la rutina
+    if (d.picker) {
+      P.picker = +d.picker; P.editEj = null; P.editDia = null; P.nuevoDia = false;
+      renderAlumnoProfe();
+      try { await cargarBib(); } catch (e) { aviso(errorTxt(e)); }
+      pintarBib('pk');
+      return;
+    }
+    if (d.accion === 'cerrar-picker') { P.picker = null; return renderAlumnoProfe(); }
+    if (d.pick) {
+      var bp = BIB.items.find(function (x) { return x.id === +d.pick; });
+      var diaP = P.rutina.find(function (x) { return x.id === P.picker; });
+      t.disabled = true;
+      return guardarYRecargar(api.guardarEjercicio({
+        dia_id: diaP.id, biblioteca_id: bp.id, nombre: bp.nombre, series: bp.series, reps: bp.reps, descanso_seg: bp.descanso_seg,
+        video: bp.video || null, video_formato: bp.video_formato || 'vertical', notas: null, orden: diaP.ejercicios.length
+      }), 'Agregado: ' + bp.nombre);
+    }
+    // filtros de la biblioteca (pestaña y buscador de rutina)
+    if (d.fpref) {
+      BIB.f[d.fpref].nivel = d.fnivel;
+      t.parentNode.querySelectorAll('[data-fnivel]').forEach(function (c) { c.setAttribute('aria-pressed', c === t); });
+      return pintarBib(d.fpref);
+    }
+    // pestaña biblioteca
+    if (d.accion === 'bib-nuevo') { BIB.edit = 'nuevo'; renderBiblioteca(); window.scrollTo(0, 0); return document.getElementById('b-nombre').focus(); }
+    if (d.accion === 'bib-cancelar') { var era = BIB.edit; BIB.edit = null; return era === 'nuevo' ? renderBiblioteca() : pintarBib('bib'); }
+    if (d.bibEditar) { BIB.edit = +d.bibEditar; if (document.querySelector('[data-form-bib="nuevo"]')) renderBiblioteca(); else pintarBib('bib'); var fb = document.getElementById('b-nombre'); if (fb) fb.focus(); return; }
+    if (d.bibBorrar) {
+      if (!confirmar(t, 'Toca de nuevo para borrarlo. Las rutinas que lo usan lo conservan')) return;
+      try { await api.borrarBiblioteca(+d.bibBorrar); BIB.edit = null; await cargarBib(true); pintarBib('bib'); aviso('Ejercicio borrado de la biblioteca'); }
+      catch (e) { aviso(errorTxt(e)); }
+      return;
+    }
+    if (d.editarEj) { P.editEj = +d.editarEj; P.editDia = null; P.nuevoDia = false; renderAlumnoProfe(); return (document.getElementById('e-nombre') || document.getElementById('e-series')).focus(); }
     if (d.borrarEj) {
       if (!confirmar(t)) return;
       return guardarYRecargar(api.borrarEjercicio(+d.borrarEj), 'Ejercicio borrado');
@@ -1156,10 +1360,11 @@
       return mover(diaDe.ejercicios, +d.id, +d.moverEj, api.guardarEjercicio);
     }
     if (d.accion === 'probar-video') {
-      var prev = document.getElementById('e-video-prev');
-      if (!validarVideo()) { prev.innerHTML = ''; return; }
-      var url = document.getElementById('e-video').value.trim();
-      prev.innerHTML = url ? iframeVideo(url, 'vista previa', document.getElementById('e-formato').value) + '<p class="peq suave">Si sale "no tienes acceso", falta compartirlo como "Cualquier persona con el enlace".</p>' : '<p class="peq suave">Pega primero el link.</p>';
+      var pf = d.pref || 'e';
+      var prev = document.getElementById(pf + '-video-prev');
+      if (!validarVideo(pf)) { prev.innerHTML = ''; return; }
+      var url = document.getElementById(pf + '-video').value.trim();
+      prev.innerHTML = url ? iframeVideo(url, 'vista previa', document.getElementById(pf + '-formato').value) + '<p class="peq suave">Si sale "no tienes acceso", falta compartirlo como "Cualquier persona con el enlace".</p>' : '<p class="peq suave">Pega primero el link.</p>';
       return;
     }
     if (d.accion === 'copiar') {
@@ -1181,6 +1386,11 @@
 
   app.addEventListener('change', function (ev) {
     if (ev.target.dataset && ev.target.dataset.foto) { subirFotoCampo(ev.target); return; }
+    if (ev.target.id === 'bib-grupo' || ev.target.id === 'pk-grupo') { var pg2 = ev.target.id.split('-')[0]; BIB.f[pg2].grupo = ev.target.value; pintarBib(pg2); return; }
+    if (ev.target.id === 'b-formato') {
+      var vb = app.querySelector('#b-video-prev .video');
+      if (vb) vb.classList.toggle('h', ev.target.value === 'horizontal');
+    }
     if (ev.target.id === 'e-formato') {
       var v = app.querySelector('#e-video-prev .video');
       if (v) v.classList.toggle('h', ev.target.value === 'horizontal');
@@ -1190,10 +1400,12 @@
   app.addEventListener('input', function (ev) {
     if (ev.target.dataset && ev.target.dataset.ruta) { escribir(PG.datos, ev.target.dataset.ruta, ev.target.value); marcarCambios(); return; }
     if (ev.target.id === 'buscar') { S.profe.busqueda = ev.target.value; pintarLista(); }
-    if (ev.target.id === 'e-video') {
-      document.getElementById('e-video-error').classList.add('oculto');
-      if (videoEmbed(ev.target.value)) document.getElementById('e-formato').value = formatoSugerido(ev.target.value);
+    if (ev.target.id === 'e-video' || ev.target.id === 'b-video') {
+      var pv = ev.target.id[0];
+      document.getElementById(pv + '-video-error').classList.add('oculto');
+      if (videoEmbed(ev.target.value)) document.getElementById(pv + '-formato').value = formatoSugerido(ev.target.value);
     }
+    if (ev.target.id === 'bib-q' || ev.target.id === 'pk-q') { var pq = ev.target.id.split('-')[0]; BIB.f[pq].q = ev.target.value; pintarBib(pq); }
   });
 
   app.addEventListener('submit', function (ev) {
@@ -1221,6 +1433,32 @@
       if (f.dataset.formDia === 'nuevo') { dia.alumno_id = P.sel.id; dia.orden = P.rutina.length; }
       else dia.id = +f.dataset.formDia;
       return guardarYRecargar(api.guardarDia(dia), 'Día guardado');
+    }
+    if (f.dataset.formEj && f.dataset.vinculado) {
+      ev.preventDefault();
+      var sv = parseInt(document.getElementById('e-series').value, 10), rv = document.getElementById('e-reps').value.trim();
+      if (!rv || !(sv >= 1 && sv <= 20)) return aviso('Revisa series (1 a 20) y reps.');
+      return guardarYRecargar(api.guardarEjercicio({
+        id: +f.dataset.formEj, series: sv, reps: rv, descanso_seg: +document.getElementById('e-desc').value,
+        notas: document.getElementById('e-notas').value.trim() || null
+      }), 'Ejercicio guardado');
+    }
+    if (f.dataset.formBib) {
+      ev.preventDefault();
+      var bn = document.getElementById('b-nombre').value.trim(), bs = parseInt(document.getElementById('b-series').value, 10), br = document.getElementById('b-reps').value.trim();
+      if (!bn || !br || !(bs >= 1 && bs <= 20)) return aviso('Revisa nombre, series (1 a 20) y reps.');
+      if (!validarVideo('b')) return;
+      var bb = {
+        nombre: bn, nivel: document.getElementById('b-nivel').value, grupo: document.getElementById('b-grupo').value,
+        series: bs, reps: br, descanso_seg: +document.getElementById('b-desc').value,
+        video: document.getElementById('b-video').value.trim() || null, video_formato: document.getElementById('b-formato').value,
+        notas: document.getElementById('b-notas').value.trim() || null
+      };
+      if (f.dataset.formBib !== 'nuevo') bb.id = +f.dataset.formBib;
+      var sb2 = f.querySelector('button[type=submit]'); sb2.disabled = true; sb2.textContent = 'Guardando…';
+      return api.guardarBiblioteca(bb).then(function () { BIB.edit = null; return cargarBib(true); })
+        .then(function () { renderBiblioteca(); aviso('Guardado en la biblioteca'); })
+        .catch(function (e) { sb2.disabled = false; sb2.textContent = 'Guardar'; aviso(errorTxt(e)); });
     }
     if (f.dataset.formEj) {
       ev.preventDefault();

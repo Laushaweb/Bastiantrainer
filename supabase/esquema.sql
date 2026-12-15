@@ -158,6 +158,33 @@ drop trigger if exists proteger_rol on public.perfiles;
 create trigger proteger_rol before update on public.perfiles
   for each row execute function public.proteger_rol();
 
+-- ---------- Biblioteca de ejercicios ----------
+create table if not exists public.biblioteca (
+  id            bigint generated always as identity primary key,
+  nombre        text not null,
+  nivel         text not null default 'intermedio' check (nivel in ('facil','intermedio','dificil')),
+  grupo         text not null default 'Otro',
+  series        smallint not null default 3 check (series between 1 and 20),
+  reps          text not null default '10',
+  descanso_seg  int not null default 60 check (descanso_seg between 0 and 900),
+  video         text,
+  video_formato text not null default 'vertical' check (video_formato in ('vertical','horizontal')),
+  notas         text,
+  creado        timestamptz not null default now()
+);
+alter table public.biblioteca enable row level security;
+revoke all on public.biblioteca from anon;
+grant select, insert, update, delete on public.biblioteca to authenticated;
+drop policy if exists biblioteca_ver on public.biblioteca;
+create policy biblioteca_ver on public.biblioteca for select to authenticated
+  using (public.es_admin() or public.plan_activo());
+drop policy if exists biblioteca_admin on public.biblioteca;
+create policy biblioteca_admin on public.biblioteca for all to authenticated
+  using (public.es_admin()) with check (public.es_admin());
+alter table public.ejercicios add column if not exists biblioteca_id bigint references public.biblioteca(id) on delete set null;
+create index if not exists ejercicios_biblioteca_idx on public.ejercicios (biblioteca_id);
+-- (la biblioteca se cargó con 65 ejercicios básicos)
+
 -- ---------- Página de inicio editable desde el panel ----------
 create table if not exists public.pagina (
   id          int primary key default 1 check (id = 1),
