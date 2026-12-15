@@ -22,7 +22,9 @@ Mientras `config.js` esté vacío, la página funciona en **modo demo**, con dat
    - ⚠️ Nunca copies la *service_role / secret key*.
 6. Sube los cambios al repo (commit + push). GitHub Pages lo publica en 1 o 2 minutos.
 
-## 2. Dejar al profe como administrador
+## 2. Dejar al profe como administrador (solo la primera vez)
+
+> Desde ahora, cualquier coach puede dar o quitar permisos de coach desde el panel: ficha de la persona → **Permisos de coach**. El SQL de abajo solo hace falta si no queda ningún coach.
 
 1. El profe entra a `bastiantrainer.cl/alumnos` → **Crear cuenta**.
 2. En Supabase → **SQL Editor**, corre esto con su correo:

@@ -144,6 +144,20 @@ drop policy if exists registros_borrar on public.registros;
 create policy registros_borrar on public.registros for delete to authenticated
   using ((alumno_id = auth.uid() and public.plan_activo()) or public.es_admin());
 
+-- Nadie puede quitarse sus propios permisos de coach (para no quedar fuera)
+create or replace function public.proteger_rol() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.rol is distinct from old.rol and old.id = auth.uid() and new.rol <> 'admin' then
+    raise exception 'No puedes quitarte tus propios permisos de coach';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.proteger_rol() from public, anon, authenticated;
+drop trigger if exists proteger_rol on public.perfiles;
+create trigger proteger_rol before update on public.perfiles
+  for each row execute function public.proteger_rol();
+
 -- ---------- Página de inicio editable desde el panel ----------
 create table if not exists public.pagina (
   id          int primary key default 1 check (id = 1),

@@ -75,6 +75,7 @@
     if (/not confirmed/i.test(m)) return 'Falta confirmar tu correo. Revisa tu bandeja de entrada.';
     if (/rate limit|too many/i.test(m)) return 'Demasiados intentos. Espera un rato y vuelve a probar.';
     if (/Failed to fetch|NetworkError/i.test(m)) return 'Sin conexión. Revisa tu internet.';
+    if (/propios permisos/i.test(m)) return 'No puedes quitarte tus propios permisos de coach.';
     if (/row-level security|permission/i.test(m)) return 'No tienes permiso para hacer eso.';
     return m;
   }
@@ -315,7 +316,7 @@
     if (p.vence && p.vence < hoy()) return 'vencido';
     return 'activo';
   }
-  var ESTADO_TXT = { admin: 'Profe', pendiente: 'Pendiente', vencido: 'Vencido', activo: 'Activo' };
+  var ESTADO_TXT = { admin: 'Coach', pendiente: 'Pendiente', vencido: 'Vencido', activo: 'Activo' };
 
   // ---------- Bienvenida sin mensualidad activa ----------
   var planesCache = null, vigilar = null;
@@ -586,9 +587,9 @@
     mostrarCabecera(true);
     var P = S.profe;
     var lista = P.alumnos.filter(function (a) { return a.rol !== 'admin'; });
-    var cuenta = { todos: lista.length, pendiente: 0, activo: 0, vencido: 0 };
+    var cuenta = { todos: lista.length, pendiente: 0, activo: 0, vencido: 0, coach: P.alumnos.length - lista.length };
     lista.forEach(function (a) { cuenta[estadoDe(a)]++; });
-    var filtros = [['todos', 'Todos'], ['pendiente', 'Pendientes'], ['activo', 'Activos'], ['vencido', 'Vencidos']];
+    var filtros = [['todos', 'Todos'], ['pendiente', 'Pendientes'], ['activo', 'Activos'], ['vencido', 'Vencidos'], ['coach', 'Coaches']];
     app.innerHTML = cabeceraPanel('alumnos') +
       '<div class="filtros" role="group" aria-label="Filtrar alumnos" style="margin-top:14px">' + filtros.map(function (f) {
         return '<button class="chip" type="button" data-filtro="' + f[0] + '" aria-pressed="' + (P.filtro === f[0]) + '">' + f[1] + '<small>' + cuenta[f[0]] + '</small></button>';
@@ -602,8 +603,11 @@
   function pintarLista() {
     var P = S.profe, q = P.busqueda.toLowerCase();
     var items = P.alumnos.filter(function (a) {
-      if (a.rol === 'admin') return false;
-      if (P.filtro !== 'todos' && estadoDe(a) !== P.filtro) return false;
+      if (P.filtro === 'coach') { if (a.rol !== 'admin') return false; }
+      else {
+        if (a.rol === 'admin') return false;
+        if (P.filtro !== 'todos' && estadoDe(a) !== P.filtro) return false;
+      }
       return !q || (a.nombre + ' ' + a.email).toLowerCase().indexOf(q) >= 0;
     });
     document.getElementById('lista-alumnos').innerHTML = items.length ? items.map(function (a) {
@@ -639,8 +643,8 @@
       '<p class="suave peq" style="margin:2px 0 0;overflow-wrap:anywhere">' + esc(a.email) + '</p></div>' +
       '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></div>';
 
-    // Plan
-    h += '<form class="tarjeta" id="form-plan">' +
+    // Plan (solo alumnos)
+    if (a.rol !== 'admin') h += '<form class="tarjeta" id="form-plan">' +
       '<label style="display:flex;align-items:center;gap:12px;min-height:44px;margin-bottom:10px;font-weight:700;cursor:pointer">' +
       '<input type="checkbox" id="p-activo" style="width:24px;min-height:24px;height:24px;accent-color:var(--acento)"' + (a.activo ? ' checked' : '') + '> Cuenta activa (pagó)</label>' +
       '<div class="campo"><label for="p-vence">Plan vence el</label>' +
@@ -649,6 +653,21 @@
       '<span class="peq suave">Déjalo vacío si no quieres que venza.</span></div>' +
       '<div class="acciones"><button class="boton" type="submit">Guardar plan</button>' +
       '<button class="boton boton-borde" type="button" data-accion="previa">' + ic('play') + 'Ver como alumno</button></div></form>';
+
+    // Permisos de coach
+    var yo = S.perfil && S.perfil.id === a.id;
+    h += '<div class="tarjeta" style="margin-top:14px">' +
+      '<p style="margin:0 0 4px;font-weight:700">Permisos de coach</p>';
+    if (a.rol === 'admin') {
+      h += '<p class="suave peq" style="margin:0 0 12px">' + (yo ? 'Eres coach. No puedes quitarte tus propios permisos.' :
+        'Puede activar alumnos, editar rutinas y cambiar la página de inicio.') + '</p>' +
+        (yo ? '' : '<button class="boton boton-borde boton-chico boton-peligro" type="button" data-accion="quitar-coach">Quitar permisos de coach</button>');
+    } else {
+      h += '<p class="suave peq" style="margin:0 0 12px">Dale permisos de coach a alguien de confianza: podrá activar alumnos, editar rutinas y cambiar la página de inicio.</p>' +
+        '<button class="boton boton-borde boton-chico" type="button" data-accion="hacer-coach">Hacer coach</button>';
+    }
+    h += '</div>';
+    if (a.rol === 'admin') h += '<p style="margin-top:10px"><button class="boton boton-borde boton-chico" type="button" data-accion="previa">' + ic('play') + 'Ver su rutina como alumno</button></p>';
 
     // Rutina
     h += '<section class="seccion"><h3>Rutina</h3>';
@@ -1068,6 +1087,16 @@
       S.alumno = P.sel; S.previa = true; S.diaSel = null;
       window.scrollTo(0, 0);
       return cargarRutina();
+    }
+    if (d.accion === 'hacer-coach' || d.accion === 'quitar-coach') {
+      var hacer = d.accion === 'hacer-coach';
+      if (!confirmar(t, hacer ? 'Toca de nuevo para hacerlo coach' : 'Toca de nuevo para quitarle los permisos')) return;
+      var cambios = hacer ? { rol: 'admin', activo: true } : { rol: 'alumno' };
+      return guardarYRecargar(api.actualizarPerfil(P.sel.id, cambios).then(function (n) {
+        Object.assign(P.sel, n);
+        var k = P.alumnos.findIndex(function (x) { return x.id === n.id; });
+        if (k >= 0) P.alumnos[k] = P.sel;
+      }), hacer ? 'Ahora es coach' : 'Ya no es coach');
     }
     if (d.accion === 'nuevo-dia') { P.nuevoDia = true; P.editEj = null; P.editDia = null; renderAlumnoProfe(); return document.getElementById('d-nombre').focus(); }
     if (d.accion === 'cancelar') { P.editEj = null; P.editDia = null; P.nuevoDia = false; return renderAlumnoProfe(); }
