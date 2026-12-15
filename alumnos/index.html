@@ -91,6 +91,8 @@
   .ej-cuerpo{padding:0 16px 16px;border-top:1px solid var(--borde)}
   .video{margin:14px auto 0;background:#000;display:flex;align-items:center;justify-content:center}
   .video iframe{display:block;border:0;width:100%;aspect-ratio:9/16;max-height:min(68vh,620px)}
+  .boton-video{margin-top:14px}
+  .video.h iframe{aspect-ratio:16/9;max-height:none}
   .sin-video{margin-top:14px;padding:18px;border:1px dashed #2A3A45;text-align:center;color:var(--texto-suave);font-size:14px}
   .notas{margin:14px 0 0;padding:10px 12px;border-left:3px solid var(--acento);background:var(--fondo-2);font-size:15px;white-space:pre-line}
   .series{margin-top:14px;width:100%;border-collapse:collapse}
@@ -146,7 +148,7 @@
 
   @media (min-width:700px){
     .saludo h1{font-size:44px}
-    .video iframe{max-height:560px;width:auto;height:560px}
+    .video:not(.h) iframe{max-height:560px;width:auto;height:560px}
   }
 </style>
 </head>

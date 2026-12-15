@@ -30,6 +30,7 @@ create table if not exists public.ejercicios (
   reps          text not null default '10',                  -- texto: "10", "10-12", "al fallo"
   descanso_seg  int not null default 60 check (descanso_seg between 0 and 900),
   video         text,                                         -- link de Google Drive o YouTube
+  video_formato text not null default 'vertical' check (video_formato in ('vertical','horizontal')),
   notas         text,
   orden         int not null default 0
 );

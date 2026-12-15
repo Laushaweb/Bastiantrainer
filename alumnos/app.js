@@ -50,10 +50,14 @@
     if (m) return 'https://www.youtube-nocookie.com/embed/' + m[1] + '?rel=0&playsinline=1';
     return null;
   }
-  function iframeVideo(url, titulo) {
+  // Adivina el formato por el link: YouTube normal es horizontal; Shorts y Drive (celular) vertical
+  function formatoSugerido(url) {
+    return /youtu\.be\/|youtube\.com\/(watch|embed)/.test(String(url || '')) ? 'horizontal' : 'vertical';
+  }
+  function iframeVideo(url, titulo, formato) {
     var src = videoEmbed(url);
     if (!src) return '';
-    return '<div class="video"><iframe src="' + esc(src) + '" title="Video: ' + esc(titulo) + '" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
+    return '<div class="video' + (formato === 'horizontal' ? ' h' : '') + '"><iframe src="' + esc(src) + '" title="Video: ' + esc(titulo) + '" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
   }
 
   var avisoT;
@@ -197,7 +201,7 @@
     perfil: null,
     alumno: null,          // perfil cuya rutina se muestra (el propio, o el que el profe previsualiza)
     previa: false,         // true si el profe está viendo "como alumno"
-    rutina: [], regs: [], diaSel: null, abierto: null,
+    rutina: [], regs: [], diaSel: null, abierto: null, verVideo: null,
     profe: { alumnos: [], filtro: 'todos', busqueda: '', sel: null, rutina: [], regs: [], editEj: null, editDia: null, nuevoDia: false }
   };
 
@@ -434,10 +438,16 @@
       '<span class="ej-info"><span class="ej-nombre">' + esc(e.nombre) + '</span><span class="ej-meta">' + meta + '</span></span>' +
       '<span class="ej-flecha">' + ic('abajo') + '</span></button>';
     if (abierto) {
-      var vid = iframeVideo(e.video, e.nombre);
-      h += '<div class="ej-cuerpo">' +
-        (vid || '<div class="sin-video">' + (DEMO ? 'Aquí aparece el video de Drive que suba el profe.' : 'El profe aún no sube el video de este ejercicio.') + '</div>') +
-        (e.notas ? '<p class="notas">' + esc(e.notas) + '</p>' : '');
+      // El video queda escondido hasta que el alumno lo pida
+      var tieneVideo = !!videoEmbed(e.video);
+      var ver = S.verVideo === e.id;
+      h += '<div class="ej-cuerpo">';
+      if (tieneVideo || DEMO) {
+        h += '<button class="boton boton-borde boton-chico ancho boton-video" type="button" data-video="' + e.id + '" aria-expanded="' + ver + '">' +
+          ic('play') + (ver ? 'Ocultar video' : 'Ver cómo se hace') + '</button>';
+        if (ver) h += tieneVideo ? iframeVideo(e.video, e.nombre, e.video_formato) : '<div class="sin-video">Aquí aparece el video de Drive o YouTube que suba el profe.</div>';
+      }
+      h += (e.notas ? '<p class="notas">' + esc(e.notas) + '</p>' : '');
       var hoyR = regsHoy(e.id);
       var ant = sesionAnterior(e.id);
       var repsDef = primerNumero(e.reps);
@@ -485,6 +495,7 @@
         return;
       }
       var g = await api.guardarRegistro(reg);
+      if (!forzarCheck) S.verVideo = null;
       S.regs = S.regs.filter(function (r) { return r !== existe; });
       S.regs.unshift(g);
       var eraUltima = !forzarCheck && serie === e.series;
@@ -680,7 +691,7 @@
 
   var DESCANSOS = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
   function formEjercicio(x, diaId) {
-    x = x || { nombre: '', series: 3, reps: '10', descanso_seg: 60, video: '', notas: '' };
+    x = x || { nombre: '', series: 3, reps: '10', descanso_seg: 60, video: '', video_formato: 'vertical', notas: '' };
     var opciones = DESCANSOS.indexOf(x.descanso_seg) < 0 ? DESCANSOS.concat([x.descanso_seg]).sort(function (a, b) { return a - b; }) : DESCANSOS;
     return '<form class="form-ej" data-form-ej="' + (x.id || 'nuevo') + '" data-dia="' + diaId + '">' +
       '<div class="campo"><label for="e-nombre">Ejercicio</label><input id="e-nombre" required maxlength="80" placeholder="Sentadilla con barra" value="' + esc(x.nombre) + '"></div>' +
@@ -691,7 +702,10 @@
       }).join('') + '</select></div></div>' +
       '<div class="campo"><label for="e-video">Link del video (Google Drive)</label><input id="e-video" type="url" inputmode="url" placeholder="https://drive.google.com/file/d/…" value="' + esc(x.video || '') + '">' +
       '<span class="peq suave">En Drive: Compartir → "Cualquier persona con el enlace" → Copiar enlace.</span>' +
-      '<p class="peq oculto" id="e-video-error" style="color:var(--error);margin:4px 0 0"></p>' +
+      '<p class="peq oculto" id="e-video-error" style="color:var(--error);margin:4px 0 0"></p></div>' +
+      '<div class="campo"><label for="e-formato">Formato del video</label><select id="e-formato">' +
+      '<option value="vertical"' + (x.video_formato !== 'horizontal' ? ' selected' : '') + '>Vertical (celular parado)</option>' +
+      '<option value="horizontal"' + (x.video_formato === 'horizontal' ? ' selected' : '') + '>Horizontal (celular acostado)</option></select>' +
       '<div><button class="boton-texto" type="button" data-accion="probar-video" style="padding-left:0;color:var(--acento)">' + ic('play') + ' Probar video</button></div><div id="e-video-prev"></div></div>' +
       '<div class="campo"><label for="e-notas">Indicaciones (opcional)</label><textarea id="e-notas" maxlength="500" placeholder="Baja lento, 3 segundos">' + esc(x.notas || '') + '</textarea></div>' +
       '<div class="acciones"><button class="boton" type="submit">Guardar ejercicio</button><button class="boton boton-borde" type="button" data-accion="cancelar">Cancelar</button></div></form>';
@@ -749,7 +763,7 @@
       var nd = await api.guardarDia({ alumno_id: P.sel.id, nombre: d.nombre, dia_semana: d.dia_semana, orden: base + i });
       for (var k = 0; k < d.ejercicios.length; k++) {
         var x = d.ejercicios[k];
-        await api.guardarEjercicio({ dia_id: nd.id, nombre: x.nombre, series: x.series, reps: x.reps, descanso_seg: x.descanso_seg, video: x.video, notas: x.notas, orden: k });
+        await api.guardarEjercicio({ dia_id: nd.id, nombre: x.nombre, series: x.series, reps: x.reps, descanso_seg: x.descanso_seg, video: x.video, video_formato: x.video_formato || 'vertical', notas: x.notas, orden: k });
       }
     }
   }
@@ -767,9 +781,11 @@
     if (d.accion === 'recargar') { var us = await api.sesion(); return us ? iniciar(us) : renderLogin(); }
 
     // alumno
-    if (d.dia) { S.diaSel = +d.dia; S.abierto = null; return renderAlumno(); }
+    if (d.dia) { S.diaSel = +d.dia; S.abierto = null; S.verVideo = null; return renderAlumno(); }
+    if (d.video) { S.verVideo = S.verVideo === +d.video ? null : +d.video; return renderAlumno(); }
     if (d.abrir) {
       S.abierto = S.abierto === +d.abrir ? null : +d.abrir;
+      S.verVideo = null;
       renderAlumno();
       var el = app.querySelector('[data-ej="' + d.abrir + '"]');
       if (S.abierto && el && el.getBoundingClientRect().top < 60) el.scrollIntoView({ block: 'start' });
@@ -815,7 +831,7 @@
       var prev = document.getElementById('e-video-prev');
       if (!validarVideo()) { prev.innerHTML = ''; return; }
       var url = document.getElementById('e-video').value.trim();
-      prev.innerHTML = url ? iframeVideo(url, 'vista previa') + '<p class="peq suave">Si sale "no tienes acceso", falta compartirlo como "Cualquier persona con el enlace".</p>' : '<p class="peq suave">Pega primero el link.</p>';
+      prev.innerHTML = url ? iframeVideo(url, 'vista previa', document.getElementById('e-formato').value) + '<p class="peq suave">Si sale "no tienes acceso", falta compartirlo como "Cualquier persona con el enlace".</p>' : '<p class="peq suave">Pega primero el link.</p>';
       return;
     }
     if (d.accion === 'copiar') {
@@ -835,9 +851,19 @@
     if (btn.getAttribute('aria-pressed') === 'true') guardarSerie(+art.dataset.ej, +fila.dataset.serie, true);
   });
 
+  app.addEventListener('change', function (ev) {
+    if (ev.target.id === 'e-formato') {
+      var v = app.querySelector('#e-video-prev .video');
+      if (v) v.classList.toggle('h', ev.target.value === 'horizontal');
+    }
+  });
+
   app.addEventListener('input', function (ev) {
     if (ev.target.id === 'buscar') { S.profe.busqueda = ev.target.value; pintarLista(); }
-    if (ev.target.id === 'e-video') document.getElementById('e-video-error').classList.add('oculto');
+    if (ev.target.id === 'e-video') {
+      document.getElementById('e-video-error').classList.add('oculto');
+      if (videoEmbed(ev.target.value)) document.getElementById('e-formato').value = formatoSugerido(ev.target.value);
+    }
   });
 
   app.addEventListener('submit', function (ev) {
@@ -872,6 +898,7 @@
         nombre: n, series: series, reps: reps,
         descanso_seg: +document.getElementById('e-desc').value,
         video: document.getElementById('e-video').value.trim() || null,
+        video_formato: document.getElementById('e-formato').value,
         notas: document.getElementById('e-notas').value.trim() || null
       };
       if (f.dataset.formEj === 'nuevo') {
