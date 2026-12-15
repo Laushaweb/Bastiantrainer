@@ -43,9 +43,11 @@
   .marca{display:flex;align-items:center;gap:10px;text-decoration:none}
   .marca img{width:40px;height:40px}
   .marca span{font-family:'Anton',sans-serif;font-style:italic;font-size:19px;text-transform:uppercase}
-  .nav-links{display:flex;align-items:center;gap:28px;font-weight:600}
+  .nav-links{display:flex;align-items:center;gap:14px;font-weight:600}
   .nav-links .texto{text-decoration:none;display:none}
   .nav-links .boton{min-height:44px;padding:0 18px}
+  .nav-links .ingresar{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;text-decoration:none;color:var(--acento)}
+  @media (max-width:370px){.marca span{font-size:16px;white-space:nowrap}.nav-links{gap:8px}.nav-links .boton{padding:0 14px}}
 
   /* Portada: collage de fotos + carrusel */
   .hero{padding:0 0 56px;overflow:hidden}
@@ -135,6 +137,7 @@
     .marca img{width:52px;height:52px}
     .marca span{font-size:24px}
     .nav-links .texto{display:inline}
+    .nav-links{gap:28px}
     .hero{padding:56px 0 88px}
     .hero .contenedor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:56px;align-items:center}
     .hero-texto{gap:24px;align-items:flex-start}
@@ -211,6 +214,7 @@
       <a class="texto" href="#sobre-mi">Sobre mí</a>
       <a class="texto" href="#planes">Planes</a>
       <a class="texto" href="#contacto">Contacto</a>
+      <a class="ingresar" href="alumnos/">Alumnos</a>
       <a class="boton" href="#planes">Únete</a>
     </nav>
   </div>

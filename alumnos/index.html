@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zona alumnos | Bastian Ortubia</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#05090B">
+<link rel="icon" href="../logo.png">
+<link rel="apple-touch-icon" href="../logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --fondo:#05090B; --fondo-2:#091015; --tarjeta:#0E171D; --tarjeta-2:#13202A; --borde:#1B2830;
+    --texto:#F2F5F7; --texto-suave:#A9B6BE; --acento:#5CB8FF; --ok:#4BD38B; --alerta:#FFB547; --error:#FF6B6B;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--fondo);color:var(--texto);font-family:'Archivo',system-ui,sans-serif;line-height:1.5;-webkit-tap-highlight-color:transparent}
+  a{color:var(--acento)}
+  button,input,select,textarea{font:inherit;color:inherit}
+  :focus-visible{outline:3px solid var(--acento);outline-offset:2px}
+  .display{font-family:'Anton',sans-serif;font-style:italic;font-weight:400;text-transform:uppercase;line-height:1.05;margin:0}
+  .suave{color:var(--texto-suave)}
+  .peq{font-size:14px}
+  .oculto{display:none!important}
+  .envoltura{max-width:720px;margin:0 auto;padding:0 16px 120px}
+
+  header{position:sticky;top:0;z-index:20;background:rgba(5,9,11,.94);backdrop-filter:blur(8px);border-bottom:1px solid #16222A}
+  .barra-sup{max-width:720px;margin:0 auto;padding:0 16px;height:60px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .marca{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--texto);min-width:0}
+  .marca img{width:34px;height:34px}
+  .marca span{font-family:'Anton',sans-serif;font-style:italic;text-transform:uppercase;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .boton{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border:0;background:var(--acento);color:var(--fondo);font-weight:700;text-decoration:none;cursor:pointer}
+  .boton:hover{filter:brightness(1.1)}
+  .boton[disabled]{opacity:.6;cursor:wait}
+  .boton-borde{background:transparent;color:var(--texto);border:1px solid #3A4A55}
+  .boton-chico{min-height:40px;padding:0 14px;font-size:14px}
+  .boton-texto{background:none;border:0;color:var(--texto-suave);min-height:44px;padding:0 8px;cursor:pointer;font-weight:600}
+  .boton-texto:hover{color:var(--texto)}
+  .boton-peligro{color:var(--error)}
+  .ancho{width:100%}
+
+  .tarjeta{background:var(--tarjeta);border:1px solid var(--borde);padding:20px}
+  .campo{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+  .campo label{font-size:14px;font-weight:600;color:var(--texto-suave)}
+  input,select,textarea{background:var(--fondo-2);border:1px solid #2A3A45;min-height:48px;padding:10px 12px;border-radius:0;width:100%}
+  textarea{min-height:80px;resize:vertical}
+  input:focus,select:focus,textarea:focus{border-color:var(--acento);outline:none}
+  .fila{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .fila-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .msg{padding:12px 14px;border-left:3px solid var(--acento);background:var(--tarjeta-2);margin:0 0 14px;font-size:15px}
+  .msg.error{border-color:var(--error)}
+  .msg.ok{border-color:var(--ok)}
+
+  /* Login */
+  .login{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:32px 0}
+  .login-logo{width:84px;height:84px;margin:0 auto 12px}
+  .login h1{font-size:40px;text-align:center}
+  .login .bajada{text-align:center;margin:6px 0 24px}
+  .pestanas{display:grid;grid-template-columns:1fr 1fr;margin-bottom:18px;border-bottom:1px solid var(--borde)}
+  .pestanas button{background:none;border:0;min-height:48px;font-weight:700;color:var(--texto-suave);border-bottom:3px solid transparent;cursor:pointer}
+  .pestanas button[aria-selected="true"]{color:var(--texto);border-color:var(--acento)}
+
+  /* Días */
+  .saludo{padding:20px 0 4px}
+  .saludo h1{font-size:34px}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:14px 0;margin:0 -16px;padding-left:16px;padding-right:16px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;min-height:44px;padding:0 16px;background:var(--tarjeta);border:1px solid var(--borde);font-weight:700;cursor:pointer;white-space:nowrap}
+  .chip[aria-pressed="true"]{background:var(--acento);border-color:var(--acento);color:var(--fondo)}
+  .chip small{font-weight:600;opacity:.75;margin-left:4px}
+  .cabecera-dia{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:6px 0 12px}
+  .cabecera-dia h2{font-size:28px}
+  .progreso{height:4px;background:var(--borde);margin-bottom:16px}
+  .progreso div{height:100%;background:var(--ok);transition:width .3s}
+
+  /* Ejercicios */
+  .ejercicio{background:var(--tarjeta);border:1px solid var(--borde);margin-bottom:10px}
+  .ejercicio.listo{border-color:rgba(75,211,139,.45)}
+  .ej-cab{width:100%;display:flex;align-items:center;gap:14px;padding:14px 16px;background:none;border:0;text-align:left;cursor:pointer;min-height:72px}
+  .ej-num{font-family:'Anton',sans-serif;font-style:italic;font-size:26px;color:var(--acento);width:28px;flex:none;text-align:center}
+  .ejercicio.listo .ej-num{color:var(--ok)}
+  .ej-info{flex:1;min-width:0}
+  .ej-nombre{display:block;font-weight:700;font-size:17px;line-height:1.25}
+  .ej-meta{display:block;font-size:14px;color:var(--texto-suave);margin-top:2px}
+  .ej-flecha{flex:none;transition:transform .2s;color:var(--texto-suave)}
+  .ejercicio.abierto .ej-flecha{transform:rotate(180deg)}
+  .ej-cuerpo{padding:0 16px 16px;border-top:1px solid var(--borde)}
+  .video{margin:14px auto 0;background:#000;display:flex;align-items:center;justify-content:center}
+  .video iframe{display:block;border:0;width:100%;aspect-ratio:9/16;max-height:min(68vh,620px)}
+  .sin-video{margin-top:14px;padding:18px;border:1px dashed #2A3A45;text-align:center;color:var(--texto-suave);font-size:14px}
+  .notas{margin:14px 0 0;padding:10px 12px;border-left:3px solid var(--acento);background:var(--fondo-2);font-size:15px;white-space:pre-line}
+  .series{margin-top:14px;width:100%;border-collapse:collapse}
+  .series th{font-size:12px;font-weight:600;color:var(--texto-suave);text-align:left;padding:0 6px 6px;text-transform:uppercase;letter-spacing:.5px}
+  .series td{padding:4px 6px;vertical-align:middle}
+  .series td:first-child{font-family:'Anton',sans-serif;font-style:italic;font-size:20px;width:36px;color:var(--texto-suave);padding-left:0}
+  .series input{min-height:46px;text-align:center;padding:8px 4px;font-size:17px}
+  .series td:last-child{width:54px;padding-right:0}
+  .check{width:48px;height:46px;border:1px solid #2A3A45;background:var(--fondo-2);cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .check[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:var(--fondo)}
+  .anterior{font-size:13px;color:var(--texto-suave);margin:8px 0 0}
+  .vacio{text-align:center;padding:40px 16px}
+
+  /* Temporizador de descanso */
+  .timer{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--tarjeta-2);border-top:1px solid var(--acento);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+  .timer-in{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:14px}
+  .timer-num{font-family:'Anton',sans-serif;font-style:italic;font-size:34px;min-width:84px}
+  .timer-barra{flex:1;height:6px;background:var(--borde)}
+  .timer-barra div{height:100%;background:var(--acento);transition:width 1s linear}
+  .timer.fin{border-color:var(--ok)}
+  .timer.fin .timer-barra div{background:var(--ok)}
+
+  /* Panel del profe */
+  .filtros{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 12px;padding:0 16px;scrollbar-width:none}
+  .lista{list-style:none;margin:0;padding:0}
+  .lista li+li{border-top:1px solid var(--borde)}
+  .alumno-fila{width:100%;display:flex;align-items:center;gap:12px;padding:14px 4px;background:none;border:0;text-align:left;cursor:pointer;min-height:64px}
+  .alumno-fila:hover{background:var(--tarjeta)}
+  .avatar{width:40px;height:40px;flex:none;border-radius:50%;background:var(--tarjeta-2);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--acento)}
+  .estado{font-size:12px;font-weight:700;padding:3px 8px;white-space:nowrap}
+  .estado.activo{background:rgba(75,211,139,.15);color:var(--ok)}
+  .estado.pendiente{background:rgba(255,181,71,.15);color:var(--alerta)}
+  .estado.vencido{background:rgba(255,107,107,.15);color:var(--error)}
+  .estado.admin{background:rgba(92,184,255,.15);color:var(--acento)}
+  .seccion{margin-top:24px}
+  .seccion>h3{font-family:'Anton',sans-serif;font-style:italic;font-weight:400;text-transform:uppercase;font-size:22px;margin:0 0 10px}
+  .dia-ed{background:var(--tarjeta);border:1px solid var(--borde);margin-bottom:14px}
+  .dia-ed-cab{display:flex;align-items:center;gap:8px;padding:12px 12px 12px 16px;border-bottom:1px solid var(--borde)}
+  .dia-ed-cab strong{flex:1;font-size:17px;min-width:0}
+  .ej-ed{display:flex;align-items:center;gap:8px;padding:10px 8px 10px 16px;border-bottom:1px solid var(--borde)}
+  .ej-ed .ej-info{cursor:pointer}
+  .icono{width:40px;height:40px;flex:none;display:inline-flex;align-items:center;justify-content:center;background:none;border:1px solid transparent;color:var(--texto-suave);cursor:pointer}
+  .icono:hover{color:var(--texto);border-color:#2A3A45}
+  .icono[disabled]{opacity:.3;cursor:default}
+  .form-ej{padding:16px;background:var(--fondo-2);border-bottom:1px solid var(--borde)}
+  .acciones{display:flex;gap:10px;flex-wrap:wrap}
+  .registros-dia{margin-bottom:14px}
+  .registros-dia h4{margin:0 0 6px;font-size:15px}
+  .registros-dia p{margin:0 0 4px;font-size:14px}
+  .aviso{position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:40;background:var(--texto);color:var(--fondo);padding:10px 16px;font-weight:700;font-size:14px;max-width:90vw}
+  .demo{background:var(--alerta);color:#2a1a00;text-align:center;font-size:13px;font-weight:700;padding:6px 12px}
+  svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+  @media (min-width:700px){
+    .saludo h1{font-size:44px}
+    .video iframe{max-height:560px;width:auto;height:560px}
+  }
+</style>
+</head>
+<body>
+<div id="banda-demo" class="demo oculto">Modo demo: datos de prueba, nada se guarda</div>
+<header id="cabecera" class="oculto">
+  <div class="barra-sup">
+    <a class="marca" href="../"><img src="../logo.png" alt=""><span>Bastian Ortubia</span></a>
+    <div style="display:flex;align-items:center;gap:4px">
+      <button class="boton-texto oculto" id="btn-cambiar-vista" type="button"></button>
+      <button class="boton-texto" id="btn-salir" type="button">Salir</button>
+    </div>
+  </div>
+</header>
+<main class="envoltura" id="app" aria-live="polite">
+  <p class="suave" style="padding-top:40px;text-align:center">Cargando…</p>
+</main>
+<div id="timer" class="timer oculto" role="timer" aria-live="off">
+  <div class="timer-in">
+    <div>
+      <div class="peq suave" id="timer-txt">Descanso</div>
+      <div class="timer-num" id="timer-num">0:00</div>
+    </div>
+    <div class="timer-barra"><div id="timer-barra"></div></div>
+    <button class="boton boton-borde boton-chico" id="timer-saltar" type="button">Saltar</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+</body>
+</html>

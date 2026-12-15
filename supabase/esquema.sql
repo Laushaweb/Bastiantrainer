@@ -1,0 +1,152 @@
+-- =====================================================================
+--  Zona alumnos de bastiantrainer.cl
+--  Pegar completo en Supabase > SQL Editor > New query > Run
+-- =====================================================================
+
+-- ---------- Tablas ----------
+create table if not exists public.perfiles (
+  id      uuid primary key references auth.users on delete cascade,
+  email   text,
+  nombre  text not null default '',
+  rol     text not null default 'alumno' check (rol in ('alumno','admin')),
+  activo  boolean not null default false,
+  vence   date,
+  creado  timestamptz not null default now()
+);
+
+create table if not exists public.dias (
+  id          bigint generated always as identity primary key,
+  alumno_id   uuid not null references public.perfiles on delete cascade,
+  nombre      text not null,
+  dia_semana  smallint check (dia_semana between 1 and 7),   -- 1 = lunes ... 7 = domingo (opcional)
+  orden       int not null default 0
+);
+
+create table if not exists public.ejercicios (
+  id            bigint generated always as identity primary key,
+  dia_id        bigint not null references public.dias on delete cascade,
+  nombre        text not null,
+  series        smallint not null default 3 check (series between 1 and 20),
+  reps          text not null default '10',                  -- texto: "10", "10-12", "al fallo"
+  descanso_seg  int not null default 60 check (descanso_seg between 0 and 900),
+  video         text,                                         -- link de Google Drive o YouTube
+  notas         text,
+  orden         int not null default 0
+);
+
+create table if not exists public.registros (
+  id            bigint generated always as identity primary key,
+  alumno_id     uuid not null references public.perfiles on delete cascade,
+  ejercicio_id  bigint not null references public.ejercicios on delete cascade,
+  fecha         date not null,
+  serie         smallint not null check (serie between 1 and 20),
+  kg            numeric(6,2) check (kg >= 0),
+  reps          smallint check (reps >= 0),
+  unique (alumno_id, ejercicio_id, fecha, serie)
+);
+
+create index if not exists dias_alumno_idx       on public.dias (alumno_id);
+create index if not exists ejercicios_dia_idx    on public.ejercicios (dia_id);
+create index if not exists registros_alumno_idx  on public.registros (alumno_id, fecha);
+create index if not exists registros_ejer_idx    on public.registros (ejercicio_id);
+
+-- ---------- Funciones de ayuda ----------
+create or replace function public.es_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from perfiles where id = auth.uid() and rol = 'admin');
+$$;
+
+create or replace function public.plan_activo() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from perfiles
+    where id = auth.uid() and activo
+      and (vence is null or vence >= (now() at time zone 'America/Santiago')::date)
+  );
+$$;
+
+-- Cada cuenta nueva queda como alumno PENDIENTE (activo = false)
+create or replace function public.nuevo_usuario() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into perfiles (id, email, nombre)
+  values (new.id, new.email, left(coalesce(new.raw_user_meta_data->>'nombre', ''), 80));
+  return new;
+end $$;
+
+drop trigger if exists al_crear_usuario on auth.users;
+create trigger al_crear_usuario after insert on auth.users
+  for each row execute function public.nuevo_usuario();
+
+-- Las funciones de ayuda no se pueden llamar desde afuera sin sesión
+revoke execute on function public.es_admin(), public.plan_activo(), public.nuevo_usuario() from public, anon;
+revoke execute on function public.nuevo_usuario() from authenticated;
+grant execute on function public.es_admin(), public.plan_activo() to authenticated;
+
+-- ---------- Permisos (RLS) ----------
+alter table public.perfiles   enable row level security;
+alter table public.dias       enable row level security;
+alter table public.ejercicios enable row level security;
+alter table public.registros  enable row level security;
+
+revoke all on public.perfiles, public.dias, public.ejercicios, public.registros from anon;
+grant select, insert, update, delete on public.perfiles, public.dias, public.ejercicios, public.registros to authenticated;
+
+-- perfiles: cada uno ve el suyo; solo el profe ve todos y los modifica (activar, vencimiento)
+drop policy if exists perfiles_ver on public.perfiles;
+create policy perfiles_ver on public.perfiles for select to authenticated
+  using (id = auth.uid() or public.es_admin());
+drop policy if exists perfiles_editar on public.perfiles;
+create policy perfiles_editar on public.perfiles for update to authenticated
+  using (public.es_admin()) with check (public.es_admin());
+
+-- dias: el alumno ve los suyos solo con plan activo; el profe hace todo
+drop policy if exists dias_ver on public.dias;
+create policy dias_ver on public.dias for select to authenticated
+  using (public.es_admin() or (alumno_id = auth.uid() and public.plan_activo()));
+drop policy if exists dias_admin on public.dias;
+create policy dias_admin on public.dias for all to authenticated
+  using (public.es_admin()) with check (public.es_admin());
+
+-- ejercicios: igual que dias
+drop policy if exists ejercicios_ver on public.ejercicios;
+create policy ejercicios_ver on public.ejercicios for select to authenticated
+  using (
+    public.es_admin() or (
+      public.plan_activo() and exists (
+        select 1 from public.dias d where d.id = dia_id and d.alumno_id = auth.uid()
+      )
+    )
+  );
+drop policy if exists ejercicios_admin on public.ejercicios;
+create policy ejercicios_admin on public.ejercicios for all to authenticated
+  using (public.es_admin()) with check (public.es_admin());
+
+-- registros (kg y reps que anota el alumno): el alumno anota los suyos, el profe los ve todos
+drop policy if exists registros_ver on public.registros;
+create policy registros_ver on public.registros for select to authenticated
+  using (alumno_id = auth.uid() or public.es_admin());
+
+drop policy if exists registros_anotar on public.registros;
+create policy registros_anotar on public.registros for insert to authenticated
+  with check (
+    alumno_id = auth.uid() and public.plan_activo() and exists (
+      select 1 from public.ejercicios e join public.dias d on d.id = e.dia_id
+      where e.id = ejercicio_id and d.alumno_id = auth.uid()
+    )
+  );
+drop policy if exists registros_corregir on public.registros;
+create policy registros_corregir on public.registros for update to authenticated
+  using (alumno_id = auth.uid() and public.plan_activo())
+  with check (alumno_id = auth.uid() and public.plan_activo());
+drop policy if exists registros_borrar on public.registros;
+create policy registros_borrar on public.registros for delete to authenticated
+  using ((alumno_id = auth.uid() and public.plan_activo()) or public.es_admin());
+
+-- =====================================================================
+--  DESPUÉS de que el profe cree su cuenta en bastiantrainer.cl/alumnos,
+--  corre esto UNA vez (cambia el correo) para dejarlo como administrador:
+--
+--  update public.perfiles set rol = 'admin', activo = true
+--  where email = 'correo-del-profe@gmail.com';
+-- =====================================================================

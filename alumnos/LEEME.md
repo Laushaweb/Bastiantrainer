@@ -1,0 +1,82 @@
+# Zona alumnos: cómo dejarla funcionando
+
+> **Estado:** la base de datos ya está creada (proyecto Supabase "bastiantrainer", São Paulo) y `config.js` ya tiene sus claves. De la parte 1 solo falta el paso 3 (apagar "Confirm email") y el paso 4 (Site URL).
+
+La página queda en **bastiantrainer.cl/alumnos**. Sigue en GitHub Pages; los usuarios y las rutinas se guardan en **Supabase** (gratis). Los videos van en el **Google Drive** del profe.
+
+Mientras `config.js` esté vacío, la página funciona en **modo demo**, con datos de prueba.
+
+---
+
+## 1. Crear la base de datos (una sola vez, unos 15 min)
+
+1. Entra a [supabase.com](https://supabase.com) con la cuenta de GitHub y crea un proyecto nuevo (*New project*).
+   - Nombre: `bastiantrainer` · Región: **South America (São Paulo)** · Guarda la clave de la base de datos.
+2. Ve a **SQL Editor → New query**, pega todo el archivo `supabase/esquema.sql` y presiona **Run**.
+3. Ve a **Authentication → Sign In / Providers → Email** y **desactiva "Confirm email"**.
+   (El correo gratis de Supabase solo llega a los miembros del proyecto, así que los alumnos no recibirían la confirmación.)
+4. Ve a **Authentication → URL Configuration** y pon como *Site URL*: `https://bastiantrainer.cl/alumnos/`
+5. Ve a **Project Settings → API** (o el botón **Connect**) y copia:
+   - *Project URL* → en `alumnos/config.js`, en `supabaseUrl`
+   - *anon public* o *publishable key* → en `supabaseKey`
+   - ⚠️ Nunca copies la *service_role / secret key*.
+6. Sube los cambios al repo (commit + push). GitHub Pages lo publica en 1 o 2 minutos.
+
+## 2. Dejar al profe como administrador
+
+1. El profe entra a `bastiantrainer.cl/alumnos` → **Crear cuenta**.
+2. En Supabase → **SQL Editor**, corre esto con su correo:
+
+```sql
+update public.perfiles set rol = 'admin', activo = true
+where email = 'correo-del-profe@gmail.com';
+```
+
+3. El profe cierra sesión y vuelve a entrar: ahora ve el **Panel del profe**.
+
+## 3. Cómo se usa
+
+**Alumno nuevo:** crea su cuenta → queda *Pendiente* → transfiere → el profe marca *Cuenta activa*, pone la fecha de vencimiento (o toca **+1 mes**) y le arma la rutina.
+
+**Rutina:** el profe agrega días (Pierna, Torso…) y, si quiere, el día de la semana. A cada día le agrega ejercicios con series, reps, descanso, video e indicaciones. Con **Copiar la rutina de otro alumno** no tiene que armarla desde cero.
+
+**Alumno entrenando:** abre el día, toca el ejercicio, ve el video, anota kg y reps y marca ✓. Al marcar parte el contador de descanso que puso el profe. La próxima vez ve en gris lo que levantó la vez anterior.
+
+**Vencimiento:** cuando pasa la fecha, el alumno deja de ver la rutina y le aparece un botón para escribirle al profe.
+
+## 4. Videos en Google Drive
+
+1. En el Drive del profe, crea una carpeta **Videos rutinas**.
+2. Compártela: **Compartir → Acceso general → "Cualquier persona con el enlace" (Lector)**. Así todos los videos de adentro quedan visibles.
+3. Para cada video: clic derecho → **Compartir → Copiar enlace** → pégalo en el ejercicio → **Probar video**.
+
+Consejos:
+- Graba en **vertical**, de 20 a 40 segundos, un video por ejercicio. Se reutiliza en todas las rutinas.
+- Un video recién subido puede tardar unos minutos en verse (Drive lo está procesando).
+- Cualquiera que tenga el link puede ver el video. Para videos de técnica no es grave.
+- El Drive gratis trae 15 GB, compartidos con Gmail. Alcanza para cientos de clips cortos.
+- También funcionan links de YouTube (subidos como "No listado").
+
+## 5. Mantenimiento
+
+- **Si nadie entra en 7 días** (por ejemplo, en vacaciones), Supabase pausa el proyecto gratis. Los datos no se pierden: entra a supabase.com y presiona **Restore project**.
+- **Alumno que olvidó su clave:** en Supabase → SQL Editor:
+
+```sql
+update auth.users
+set encrypted_password = extensions.crypt('nuevaclave123', extensions.gen_salt('bf'))
+where email = 'correo-del-alumno@gmail.com';
+```
+
+  Dale esa clave por WhatsApp.
+  Más adelante se puede conectar un correo gratis (Brevo o Resend) para agregar el botón "Olvidé mi clave".
+- **Respaldo:** en Supabase → Table Editor puedes exportar cada tabla a CSV.
+
+## Archivos
+
+| Archivo | Qué es |
+|---|---|
+| `alumnos/index.html` | La página (diseño y colores) |
+| `alumnos/app.js` | Toda la lógica |
+| `alumnos/config.js` | Los datos de Supabase y el WhatsApp del profe |
+| `supabase/esquema.sql` | Tablas y permisos (se corre una vez) |

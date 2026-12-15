@@ -1,0 +1,849 @@
+/* Zona alumnos de bastiantrainer.cl
+   - Alumno: ve su rutina por días, anota kg y reps por serie, ve el video al tocar el ejercicio.
+   - Profe (rol admin): activa cuentas, pone vencimiento y edita las rutinas.
+   Si config.js no tiene supabaseUrl, funciona en MODO DEMO. */
+(function () {
+  'use strict';
+
+  var CFG = window.BT_CONFIG || {};
+  var DEMO = !CFG.supabaseUrl;
+  var app = document.getElementById('app');
+
+  // ---------- utilidades ----------
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fechaLocal(d) { return d.toLocaleDateString('en-CA'); }       // AAAA-MM-DD en hora local
+  function hoy() { return fechaLocal(new Date()); }
+  function haceDias(n) { var d = new Date(); d.setDate(d.getDate() - n); return fechaLocal(d); }
+  function fmtFecha(f) {
+    if (!f) return '';
+    return new Date(f + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: f.slice(0, 4) === hoy().slice(0, 4) ? undefined : 'numeric' });
+  }
+  var DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  var DIAS_C = ['', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
+  function diaSemanaHoy() { return ((new Date().getDay() + 6) % 7) + 1; }
+  function num(v) { var n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; }
+  function primerNumero(t) { var m = String(t || '').match(/\d+/); return m ? parseInt(m[0], 10) : null; }
+  function fmtKg(k) { return k == null ? '–' : String(+k).replace('.', ','); }
+  function fmtSeg(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function descansoTxt(s) { return !s ? 'sin descanso' : s < 60 ? s + ' s' : (s % 60 ? fmtSeg(s) + ' min' : s / 60 + ' min'); }
+  function porOrden(a, b) { return (a.orden - b.orden) || (a.id > b.id ? 1 : -1); }
+  function iniciales(n) { return (n || '?').trim().split(/\s+/).slice(0, 2).map(function (p) { return p[0]; }).join('').toUpperCase(); }
+  function wa(msg) { return 'https://wa.me/' + String(CFG.whatsapp || '').replace(/\D/g, '') + (msg ? '?text=' + encodeURIComponent(msg) : ''); }
+
+  var ICONOS = {
+    abajo: '<path d="M6 9l6 6 6-6"/>', arriba: '<path d="M6 15l6-6 6 6"/>', check: '<path d="M5 12l5 5L20 7"/>',
+    editar: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>', borrar: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
+    volver: '<path d="M15 6l-6 6 6 6"/>', play: '<path d="M8 5v14l11-7z"/>', whatsapp: '<path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3L3 21z"/>'
+  };
+  function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICONOS[n] + '</svg>'; }
+
+  // Links de Google Drive o YouTube -> URL para incrustar
+  function videoEmbed(url) {
+    if (!url) return null;
+    var m = String(url).match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{20,})/);
+    if (m) return 'https://drive.google.com/file/d/' + m[1] + '/preview';
+    m = String(url).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/))([\w-]{11})/);
+    if (m) return 'https://www.youtube-nocookie.com/embed/' + m[1] + '?rel=0&playsinline=1';
+    return null;
+  }
+  function iframeVideo(url, titulo) {
+    var src = videoEmbed(url);
+    if (!src) return '';
+    return '<div class="video"><iframe src="' + esc(src) + '" title="Video: ' + esc(titulo) + '" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
+  }
+
+  var avisoT;
+  function aviso(t) {
+    var el = document.querySelector('.aviso');
+    if (!el) { el = document.createElement('div'); el.className = 'aviso'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = t; el.classList.remove('oculto');
+    clearTimeout(avisoT); avisoT = setTimeout(function () { el.classList.add('oculto'); }, 2600);
+  }
+  function errorTxt(e) {
+    var m = (e && (e.message || e.error_description)) || String(e);
+    if (/Invalid login/i.test(m)) return 'Correo o clave incorrectos.';
+    if (/already registered/i.test(m)) return 'Ese correo ya tiene cuenta. Ingresa con tu clave.';
+    if (/at least 6/i.test(m)) return 'La clave debe tener al menos 6 caracteres.';
+    if (/not confirmed/i.test(m)) return 'Falta confirmar tu correo. Revisa tu bandeja de entrada.';
+    if (/rate limit|too many/i.test(m)) return 'Demasiados intentos. Espera un rato y vuelve a probar.';
+    if (/Failed to fetch|NetworkError/i.test(m)) return 'Sin conexión. Revisa tu internet.';
+    if (/row-level security|permission/i.test(m)) return 'No tienes permiso para hacer eso.';
+    return m;
+  }
+
+  // =====================================================================
+  //  Datos: Supabase (real) o demo (en memoria)
+  // =====================================================================
+  function apiSupabase() {
+    var sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
+    function ok(r) { if (r.error) throw r.error; return r.data; }
+    return {
+      sesion: async function () { var r = await sb.auth.getSession(); return r.data.session ? r.data.session.user : null; },
+      entrar: async function (email, clave) { return ok(await sb.auth.signInWithPassword({ email: email, password: clave })).user; },
+      registrar: async function (nombre, email, clave) {
+        var d = ok(await sb.auth.signUp({ email: email, password: clave, options: { data: { nombre: nombre } } }));
+        return d.session ? d.user : null;
+      },
+      salir: async function () { await sb.auth.signOut(); },
+      perfil: async function (id) { return ok(await sb.from('perfiles').select('*').eq('id', id).maybeSingle()); },
+      rutina: async function (alumnoId) {
+        var d = ok(await sb.from('dias').select('*, ejercicios(*)').eq('alumno_id', alumnoId));
+        d.sort(porOrden); d.forEach(function (x) { x.ejercicios.sort(porOrden); });
+        return d;
+      },
+      registros: async function (alumnoId, desde) {
+        return ok(await sb.from('registros').select('*').eq('alumno_id', alumnoId).gte('fecha', desde).order('fecha', { ascending: false }).limit(2000));
+      },
+      guardarRegistro: async function (r) {
+        return ok(await sb.from('registros').upsert(r, { onConflict: 'alumno_id,ejercicio_id,fecha,serie' }).select().single());
+      },
+      borrarRegistro: async function (r) {
+        ok(await sb.from('registros').delete().match({ alumno_id: r.alumno_id, ejercicio_id: r.ejercicio_id, fecha: r.fecha, serie: r.serie }));
+      },
+      alumnos: async function () { return ok(await sb.from('perfiles').select('*').order('nombre')); },
+      actualizarPerfil: async function (id, c) { return ok(await sb.from('perfiles').update(c).eq('id', id).select().single()); },
+      guardarDia: async function (d) {
+        var id = d.id; var c = Object.assign({}, d); delete c.id; delete c.ejercicios;
+        return ok(id ? await sb.from('dias').update(c).eq('id', id).select().single() : await sb.from('dias').insert(c).select().single());
+      },
+      borrarDia: async function (id) { ok(await sb.from('dias').delete().eq('id', id)); },
+      guardarEjercicio: async function (e) {
+        var id = e.id; var c = Object.assign({}, e); delete c.id;
+        return ok(id ? await sb.from('ejercicios').update(c).eq('id', id).select().single() : await sb.from('ejercicios').insert(c).select().single());
+      },
+      borrarEjercicio: async function (id) { ok(await sb.from('ejercicios').delete().eq('id', id)); }
+    };
+  }
+
+  function apiDemo() {
+    var sig = 100;
+    var en30 = new Date(); en30.setDate(en30.getDate() + 30);
+    var D = {
+      perfiles: [
+        { id: 'p1', email: 'profe@demo.cl', nombre: 'Bastian Ortubia', rol: 'admin', activo: true, vence: null },
+        { id: 'a1', email: 'camila@demo.cl', nombre: 'Camila Rojas', rol: 'alumno', activo: true, vence: fechaLocal(en30) },
+        { id: 'a2', email: 'diego@demo.cl', nombre: 'Diego Flores', rol: 'alumno', activo: false, vence: null },
+        { id: 'a3', email: 'javiera@demo.cl', nombre: 'Javiera Soto', rol: 'alumno', activo: true, vence: haceDias(5) }
+      ],
+      dias: [], ejercicios: [], registros: []
+    };
+    var plan = [
+      ['Pierna', 1, [['Sentadilla con barra', 4, '10-12', 90, 'Baja con la espalda recta y el peso en los talones.'], ['Prensa 45°', 4, '12', 90, ''], ['Peso muerto rumano', 3, '10', 90, 'Rodillas apenas flectadas, baja la barra pegada a las piernas.'], ['Extensión de cuádriceps', 3, '15', 60, ''], ['Gemelos de pie', 4, '15', 45, '']]],
+      ['Torso', 3, [['Press banca', 4, '8-10', 120, ''], ['Remo con barra', 4, '10', 90, 'Lleva la barra al ombligo, no al pecho.'], ['Press militar con mancuernas', 3, '10', 90, ''], ['Jalón al pecho', 3, '12', 60, ''], ['Face pull', 3, '15', 45, '']]],
+      ['Full body', 5, [['Hip thrust', 4, '10', 90, 'Aprieta arriba un segundo antes de bajar.'], ['Zancadas caminando', 3, '12 c/pierna', 60, ''], ['Dominadas asistidas', 3, '8', 90, ''], ['Plancha', 3, '40 s', 45, '']]]
+    ];
+    plan.forEach(function (p, i) {
+      var dia = { id: ++sig, alumno_id: 'a1', nombre: p[0], dia_semana: p[1], orden: i };
+      D.dias.push(dia);
+      p[2].forEach(function (e, j) {
+        D.ejercicios.push({ id: ++sig, dia_id: dia.id, nombre: e[0], series: e[1], reps: e[2], descanso_seg: e[3], video: '', notas: e[4], orden: j });
+      });
+    });
+    var kgs = { 'Sentadilla con barra': 40, 'Prensa 45°': 90, 'Peso muerto rumano': 30, 'Press banca': 30, 'Remo con barra': 27.5, 'Hip thrust': 50 };
+    D.ejercicios.forEach(function (e) {
+      if (!kgs[e.nombre]) return;
+      for (var s = 1; s <= e.series; s++) D.registros.push({ id: ++sig, alumno_id: 'a1', ejercicio_id: e.id, fecha: haceDias(7), serie: s, kg: kgs[e.nombre], reps: Math.max(6, (primerNumero(e.reps) || 10) - (s > 2 ? 1 : 0)) });
+    });
+    var yo = null;
+    function copia(x) { return JSON.parse(JSON.stringify(x)); }
+    function res(x) { return new Promise(function (r) { setTimeout(function () { r(copia(x)); }, 120); }); }
+    function guardar(tabla, obj) {
+      if (obj.id) { var o = D[tabla].find(function (x) { return x.id === obj.id; }); Object.assign(o, obj); return res(o); }
+      var n = Object.assign({ id: ++sig }, obj); D[tabla].push(n); return res(n);
+    }
+    return {
+      demoEntrar: function (id) { yo = D.perfiles.find(function (p) { return p.id === id; }); return res({ id: yo.id }); },
+      sesion: function () { return res(yo ? { id: yo.id } : null); },
+      entrar: function () { return Promise.reject(new Error('En el modo demo usa los botones de abajo.')); },
+      registrar: function () { return Promise.reject(new Error('En el modo demo no se crean cuentas.')); },
+      salir: function () { yo = null; return res(null); },
+      perfil: function (id) { return res(D.perfiles.find(function (p) { return p.id === id; })); },
+      rutina: function (aid) {
+        var ds = D.dias.filter(function (d) { return d.alumno_id === aid; }).sort(porOrden);
+        return res(ds.map(function (d) { return Object.assign({}, d, { ejercicios: D.ejercicios.filter(function (e) { return e.dia_id === d.id; }).sort(porOrden) }); }));
+      },
+      registros: function (aid, desde) { return res(D.registros.filter(function (r) { return r.alumno_id === aid && r.fecha >= desde; }).sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; })); },
+      guardarRegistro: function (r) {
+        var o = D.registros.find(function (x) { return x.alumno_id === r.alumno_id && x.ejercicio_id === r.ejercicio_id && x.fecha === r.fecha && x.serie === r.serie; });
+        return guardar('registros', Object.assign(o ? { id: o.id } : {}, r));
+      },
+      borrarRegistro: function (r) {
+        D.registros = D.registros.filter(function (x) { return !(x.alumno_id === r.alumno_id && x.ejercicio_id === r.ejercicio_id && x.fecha === r.fecha && x.serie === r.serie); });
+        return res(null);
+      },
+      alumnos: function () { return res(D.perfiles.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre); })); },
+      actualizarPerfil: function (id, c) { return guardar('perfiles', Object.assign({ id: id }, c)); },
+      guardarDia: function (d) { var c = Object.assign({}, d); delete c.ejercicios; return guardar('dias', c); },
+      borrarDia: function (id) {
+        D.dias = D.dias.filter(function (d) { return d.id !== id; });
+        D.ejercicios = D.ejercicios.filter(function (e) { return e.dia_id !== id; });
+        return res(null);
+      },
+      guardarEjercicio: function (e) { return guardar('ejercicios', e); },
+      borrarEjercicio: function (id) { D.ejercicios = D.ejercicios.filter(function (e) { return e.id !== id; }); return res(null); }
+    };
+  }
+
+  var api = DEMO ? apiDemo() : apiSupabase();
+
+  // =====================================================================
+  //  Estado
+  // =====================================================================
+  var S = {
+    perfil: null,
+    alumno: null,          // perfil cuya rutina se muestra (el propio, o el que el profe previsualiza)
+    previa: false,         // true si el profe está viendo "como alumno"
+    rutina: [], regs: [], diaSel: null, abierto: null,
+    profe: { alumnos: [], filtro: 'todos', busqueda: '', sel: null, rutina: [], regs: [], editEj: null, editDia: null, nuevoDia: false }
+  };
+
+  var cabecera = document.getElementById('cabecera');
+  function mostrarCabecera(si) { cabecera.classList.toggle('oculto', !si); }
+  if (DEMO) document.getElementById('banda-demo').classList.remove('oculto');
+
+  // =====================================================================
+  //  Login / registro
+  // =====================================================================
+  function renderLogin(modo, msg) {
+    mostrarCabecera(false);
+    modo = modo || 'entrar';
+    var demoBtns = DEMO ?
+      '<div class="msg">Esta es una demo. Elige cómo quieres entrar:</div>' +
+      '<div class="acciones" style="flex-direction:column">' +
+      '<button class="boton ancho" type="button" data-demo="a1">Entrar como alumna (Camila)</button>' +
+      '<button class="boton boton-borde ancho" type="button" data-demo="p1">Entrar como profe</button></div>' : '';
+    app.innerHTML =
+      '<section class="login">' +
+      '<img class="login-logo" src="../logo.png" alt="Logo Bastian Ortubia">' +
+      '<h1 class="display">Zona alumnos</h1>' +
+      '<p class="bajada suave">Tu rutina, tus series y tus videos, en el teléfono.</p>' +
+      '<div class="tarjeta">' + demoBtns +
+      (DEMO ? '' :
+        '<div class="pestanas" role="tablist">' +
+        '<button type="button" role="tab" data-modo="entrar" aria-selected="' + (modo === 'entrar') + '">Ingresar</button>' +
+        '<button type="button" role="tab" data-modo="crear" aria-selected="' + (modo === 'crear') + '">Crear cuenta</button></div>' +
+        (msg ? '<p class="msg ' + (msg.tipo || '') + '">' + esc(msg.texto) + '</p>' : '') +
+        '<form id="form-login" novalidate>' +
+        (modo === 'crear' ? '<div class="campo"><label for="f-nombre">Nombre y apellido</label><input id="f-nombre" autocomplete="name" required maxlength="80"></div>' : '') +
+        '<div class="campo"><label for="f-email">Correo</label><input id="f-email" type="email" autocomplete="email" inputmode="email" required placeholder="nombre@gmail.com"></div>' +
+        '<div class="campo"><label for="f-clave">Clave</label><input id="f-clave" type="password" autocomplete="' + (modo === 'crear' ? 'new-password' : 'current-password') + '" required minlength="6"' + (modo === 'crear' ? ' placeholder="Mínimo 6 caracteres"' : '') + '></div>' +
+        '<button class="boton ancho" type="submit">' + (modo === 'crear' ? 'Crear mi cuenta' : 'Ingresar') + '</button>' +
+        '</form>' +
+        (modo === 'entrar' ? '<p class="peq suave" style="margin:14px 0 0;text-align:center">¿Olvidaste tu clave? <a href="' + wa('Hola Bastian, olvidé mi clave de la zona de alumnos') + '" target="_blank" rel="noopener">Escríbele al profe</a></p>' :
+          '<p class="peq suave" style="margin:14px 0 0">Tu cuenta queda pendiente hasta que el profe la active.</p>')) +
+      '</div>' +
+      '<p style="text-align:center;margin-top:20px"><a href="../" class="peq">Volver a la página de inicio</a></p>' +
+      '</section>';
+    var f = document.getElementById('f-' + (modo === 'crear' ? 'nombre' : 'email'));
+    if (f && !msg) f.focus();
+  }
+
+  app.addEventListener('submit', async function (ev) {
+    if (ev.target.id !== 'form-login') return;
+    ev.preventDefault();
+    var crear = !!document.getElementById('f-nombre');
+    var nombre = crear ? document.getElementById('f-nombre').value.trim() : '';
+    var email = document.getElementById('f-email').value.trim();
+    var clave = document.getElementById('f-clave').value;
+    var modo = crear ? 'crear' : 'entrar';
+    if ((crear && !nombre) || !email || !clave) return renderLogin(modo, { tipo: 'error', texto: 'Completa todos los campos.' });
+    if (!/^\S+@\S+\.\S+$/.test(email)) return renderLogin(modo, { tipo: 'error', texto: 'Ese correo no parece válido.' });
+    if (crear && clave.length < 6) return renderLogin(modo, { tipo: 'error', texto: 'La clave debe tener al menos 6 caracteres.' });
+    var btn = ev.target.querySelector('button[type=submit]');
+    btn.disabled = true; btn.textContent = 'Un momento…';
+    try {
+      var u = crear ? await api.registrar(nombre, email, clave) : await api.entrar(email, clave);
+      if (!u) return renderLogin('entrar', { tipo: 'ok', texto: 'Cuenta creada. Te enviamos un correo para confirmarla; después ingresa aquí.' });
+      await iniciar(u);
+    } catch (e) {
+      renderLogin(modo, { tipo: 'error', texto: errorTxt(e) });
+      var em = document.getElementById('f-email'); if (em) em.value = email;
+      var nm = document.getElementById('f-nombre'); if (nm) nm.value = nombre;
+    }
+  });
+
+  // =====================================================================
+  //  Entrada según el perfil
+  // =====================================================================
+  async function iniciar(usuario) {
+    try {
+      var p = await api.perfil(usuario.id);
+      if (!p) { mostrarCabecera(true); app.innerHTML = '<div class="vacio"><p>No encontramos tu perfil. Escríbele al profe.</p></div>'; return; }
+      S.perfil = p;
+      mostrarCabecera(true);
+      if (p.rol === 'admin') return abrirPanel();
+      S.alumno = p; S.previa = false;
+      var e = estadoDe(p);
+      if (e === 'pendiente' || e === 'vencido') return renderBloqueo(e);
+      await cargarRutina();
+    } catch (e) {
+      mostrarCabecera(true);
+      app.innerHTML = '<div class="vacio"><p class="msg error">' + esc(errorTxt(e)) + '</p><button class="boton" type="button" data-accion="recargar">Reintentar</button></div>';
+    }
+  }
+
+  function estadoDe(p) {
+    if (p.rol === 'admin') return 'admin';
+    if (!p.activo) return 'pendiente';
+    if (p.vence && p.vence < hoy()) return 'vencido';
+    return 'activo';
+  }
+  var ESTADO_TXT = { admin: 'Profe', pendiente: 'Pendiente', vencido: 'Vencido', activo: 'Activo' };
+
+  function renderBloqueo(tipo) {
+    var p = S.perfil;
+    var titulo = tipo === 'pendiente' ? '¡Ya casi, ' + esc(p.nombre.split(' ')[0] || '') + '!' : 'Tu plan venció';
+    var texto = tipo === 'pendiente' ?
+      'Tu cuenta está creada. El profe la activa apenas confirme tu pago, y ahí vas a ver tu rutina aquí.' :
+      'Tu plan venció el ' + esc(fmtFecha(p.vence)) + '. Renueva con el profe para volver a ver tu rutina.';
+    var msg = tipo === 'pendiente' ?
+      'Hola Bastian, me registré en la zona de alumnos con el correo ' + p.email :
+      'Hola Bastian, quiero renovar mi plan (' + p.email + ')';
+    app.innerHTML = '<div class="vacio"><h1 class="display" style="font-size:36px;margin-bottom:12px">' + titulo + '</h1>' +
+      '<p class="suave">' + texto + '</p>' +
+      '<a class="boton" style="margin-top:12px" href="' + wa(msg) + '" target="_blank" rel="noopener">' + ic('whatsapp') + 'Avisar al profe por WhatsApp</a>' +
+      '<p style="margin-top:20px"><button class="boton-texto" type="button" data-accion="recargar">Ya me activó, actualizar</button></p></div>';
+  }
+
+  // =====================================================================
+  //  Vista del alumno
+  // =====================================================================
+  async function cargarRutina() {
+    var r = await Promise.all([api.rutina(S.alumno.id), api.registros(S.alumno.id, haceDias(120))]);
+    S.rutina = r[0]; S.regs = r[1];
+    if (!S.rutina.some(function (d) { return d.id === S.diaSel; })) {
+      var dh = diaSemanaHoy();
+      var d = S.rutina.find(function (x) { return x.dia_semana === dh; }) || S.rutina[0];
+      S.diaSel = d ? d.id : null;
+      S.abierto = null;
+    }
+    renderAlumno();
+  }
+
+  function regsDe(ejId) { return S.regs.filter(function (r) { return r.ejercicio_id === ejId; }); }
+  function regsHoy(ejId) { var h = hoy(); return regsDe(ejId).filter(function (r) { return r.fecha === h; }); }
+  function sesionAnterior(ejId) {
+    var h = hoy(); var prev = regsDe(ejId).filter(function (r) { return r.fecha < h; });
+    if (!prev.length) return null;
+    var f = prev.reduce(function (m, r) { return r.fecha > m ? r.fecha : m; }, '');
+    return { fecha: f, regs: prev.filter(function (r) { return r.fecha === f; }).sort(function (a, b) { return a.serie - b.serie; }) };
+  }
+  function ejListo(e) { return regsHoy(e.id).length >= e.series; }
+
+  function renderAlumno() {
+    mostrarCabecera(true);
+    var cambiar = document.getElementById('btn-cambiar-vista');
+    cambiar.classList.toggle('oculto', !S.previa);
+    cambiar.textContent = 'Volver al panel';
+    var nombre = (S.alumno.nombre || '').split(' ')[0];
+    var html = '';
+    if (S.previa) html += '<p class="msg" style="margin-top:16px">Vista previa: así ve su rutina ' + esc(S.alumno.nombre) + '. Aquí no se guardan series.</p>';
+    html += '<div class="saludo"><p class="suave peq" style="margin:0">' + esc(DIAS[diaSemanaHoy()]) + ' ' + esc(fmtFecha(hoy())) + '</p>' +
+      '<h1 class="display">' + (S.previa ? 'Rutina de ' : 'Vamos, ') + esc(nombre) + '</h1>' +
+      (S.alumno.vence ? '<p class="suave peq" style="margin:4px 0 0">Plan activo hasta el ' + esc(fmtFecha(S.alumno.vence)) + '</p>' : '') + '</div>';
+
+    if (!S.rutina.length) {
+      app.innerHTML = html + '<div class="vacio tarjeta" style="margin-top:20px"><p style="margin:0">El profe todavía no carga tu rutina. Vuelve a revisar pronto.</p></div>';
+      return;
+    }
+    html += '<div class="chips" role="group" aria-label="Días de la rutina">' + S.rutina.map(function (d) {
+      return '<button class="chip" type="button" data-dia="' + d.id + '" aria-pressed="' + (d.id === S.diaSel) + '">' + esc(d.nombre) +
+        (d.dia_semana ? '<small>' + DIAS_C[d.dia_semana] + '</small>' : '') + '</button>';
+    }).join('') + '</div>';
+
+    var dia = S.rutina.find(function (d) { return d.id === S.diaSel; });
+    var ejs = dia.ejercicios;
+    var listos = ejs.filter(ejListo).length;
+    html += '<div class="cabecera-dia"><h2 class="display">' + esc(dia.nombre) + '</h2>' +
+      '<span class="suave peq">' + listos + ' de ' + ejs.length + ' listos</span></div>' +
+      '<div class="progreso"><div style="width:' + (ejs.length ? Math.round(listos / ejs.length * 100) : 0) + '%"></div></div>';
+    if (!ejs.length) html += '<p class="suave">Este día aún no tiene ejercicios.</p>';
+    html += ejs.map(function (e, i) { return tarjetaEjercicio(e, i); }).join('');
+    if (ejs.length && listos === ejs.length) html += '<div class="vacio"><h2 class="display" style="font-size:30px">Rutina lista</h2><p class="suave">Buen trabajo. Nos vemos en la próxima.</p></div>';
+    app.innerHTML = html;
+  }
+
+  function tarjetaEjercicio(e, i) {
+    var abierto = S.abierto === e.id;
+    var listo = ejListo(e);
+    var meta = e.series + ' × ' + esc(e.reps) + ' · descanso ' + descansoTxt(e.descanso_seg);
+    var h = '<article class="ejercicio' + (abierto ? ' abierto' : '') + (listo ? ' listo' : '') + '" data-ej="' + e.id + '">' +
+      '<button class="ej-cab" type="button" data-abrir="' + e.id + '" aria-expanded="' + abierto + '">' +
+      '<span class="ej-num">' + (listo ? ic('check') : (i + 1)) + '</span>' +
+      '<span class="ej-info"><span class="ej-nombre">' + esc(e.nombre) + '</span><span class="ej-meta">' + meta + '</span></span>' +
+      '<span class="ej-flecha">' + ic('abajo') + '</span></button>';
+    if (abierto) {
+      var vid = iframeVideo(e.video, e.nombre);
+      h += '<div class="ej-cuerpo">' +
+        (vid || '<div class="sin-video">' + (DEMO ? 'Aquí aparece el video de Drive que suba el profe.' : 'El profe aún no sube el video de este ejercicio.') + '</div>') +
+        (e.notas ? '<p class="notas">' + esc(e.notas) + '</p>' : '');
+      var hoyR = regsHoy(e.id);
+      var ant = sesionAnterior(e.id);
+      var repsDef = primerNumero(e.reps);
+      h += '<table class="series"><thead><tr><th scope="col">Serie</th><th scope="col">Kg</th><th scope="col">Reps</th><th scope="col"><span class="oculto">Hecha</span></th></tr></thead><tbody>';
+      for (var s = 1; s <= e.series; s++) {
+        var r = hoyR.find(function (x) { return x.serie === s; });
+        var a = ant && ant.regs.find(function (x) { return x.serie === s; });
+        var phKg = a && a.kg != null ? fmtKg(a.kg) : 'kg';
+        var phR = a && a.reps != null ? a.reps : (repsDef != null ? repsDef : '');
+        h += '<tr data-serie="' + s + '"><td>' + s + '</td>' +
+          '<td><input inputmode="decimal" aria-label="Kg serie ' + s + '" data-campo="kg" value="' + (r && r.kg != null ? fmtKg(r.kg) : '') + '" placeholder="' + esc(phKg) + '"></td>' +
+          '<td><input inputmode="numeric" aria-label="Reps serie ' + s + '" data-campo="reps" value="' + (r && r.reps != null ? r.reps : '') + '" placeholder="' + esc(phR) + '"></td>' +
+          '<td><button class="check" type="button" data-check="' + s + '" aria-pressed="' + !!r + '" aria-label="Marcar serie ' + s + ' como hecha"' + (S.previa ? ' disabled' : '') + '>' + ic('check') + '</button></td></tr>';
+      }
+      h += '</tbody></table>';
+      if (ant) h += '<p class="anterior">Última vez (' + esc(fmtFecha(ant.fecha)) + '): ' + ant.regs.map(function (x) { return fmtKg(x.kg) + ' kg × ' + (x.reps == null ? '–' : x.reps); }).join(' · ') + '</p>';
+      else h += '<p class="anterior">Si dejas kg o reps vacíos, se guarda lo que aparece en gris.</p>';
+      h += '</div>';
+    }
+    return h + '</article>';
+  }
+
+  function ejercicioPorId(id) {
+    for (var i = 0; i < S.rutina.length; i++) {
+      var e = S.rutina[i].ejercicios.find(function (x) { return x.id === id; });
+      if (e) return e;
+    }
+    return null;
+  }
+
+  async function guardarSerie(ejId, serie, forzarCheck) {
+    if (S.previa) return;
+    var e = ejercicioPorId(ejId);
+    var fila = app.querySelector('[data-ej="' + ejId + '"] tr[data-serie="' + serie + '"]');
+    var inKg = fila.querySelector('[data-campo=kg]'), inR = fila.querySelector('[data-campo=reps]');
+    var kg = num(inKg.value); if (kg == null) kg = num(inKg.placeholder);
+    var reps = num(inR.value); if (reps == null) reps = num(inR.placeholder);
+    var reg = { alumno_id: S.alumno.id, ejercicio_id: ejId, fecha: hoy(), serie: serie, kg: kg, reps: reps == null ? null : Math.round(reps) };
+    var existe = S.regs.find(function (r) { return r.ejercicio_id === ejId && r.fecha === reg.fecha && r.serie === serie; });
+    try {
+      if (existe && !forzarCheck) {          // desmarcar
+        await api.borrarRegistro(reg);
+        S.regs = S.regs.filter(function (r) { return r !== existe; });
+        renderAlumno();
+        return;
+      }
+      var g = await api.guardarRegistro(reg);
+      S.regs = S.regs.filter(function (r) { return r !== existe; });
+      S.regs.unshift(g);
+      var eraUltima = !forzarCheck && serie === e.series;
+      var dia = S.rutina.find(function (d) { return d.id === S.diaSel; });
+      if (!forzarCheck && ejListo(e)) {
+        var sig = dia.ejercicios.find(function (x) { return !ejListo(x); });
+        S.abierto = sig ? sig.id : null;
+      }
+      renderAlumno();
+      if (!forzarCheck && e.descanso_seg > 0 && dia.ejercicios.some(function (x) { return !ejListo(x); })) {
+        iniciarTimer(e.descanso_seg, eraUltima ? 'Descanso · sigue el próximo ejercicio' : 'Descanso · serie ' + (serie + 1) + ' de ' + e.series);
+      }
+      if (!forzarCheck && S.abierto && S.abierto !== ejId) {
+        var t = app.querySelector('[data-ej="' + S.abierto + '"]');
+        if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    } catch (er) { aviso(errorTxt(er)); }
+  }
+
+  // ---------- temporizador de descanso ----------
+  var timer = { el: document.getElementById('timer'), id: null, fin: 0, total: 0 };
+  function iniciarTimer(seg, txt) {
+    clearInterval(timer.id);
+    timer.fin = Date.now() + seg * 1000; timer.total = seg;
+    timer.el.classList.remove('oculto', 'fin');
+    document.getElementById('timer-txt').textContent = txt;
+    tick();
+    timer.id = setInterval(tick, 250);
+  }
+  function tick() {
+    var resta = (timer.fin - Date.now()) / 1000;
+    document.getElementById('timer-num').textContent = fmtSeg(Math.ceil(resta));
+    document.getElementById('timer-barra').style.width = Math.max(0, Math.min(100, resta / timer.total * 100)) + '%';
+    if (resta <= 0) {
+      clearInterval(timer.id);
+      timer.el.classList.add('fin');
+      document.getElementById('timer-txt').textContent = 'Descanso terminado';
+      document.getElementById('timer-num').textContent = '¡Dale!';
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      timer.id = setTimeout(cerrarTimer, 4000);
+    }
+  }
+  function cerrarTimer() { clearInterval(timer.id); clearTimeout(timer.id); timer.el.classList.add('oculto'); }
+  document.getElementById('timer-saltar').addEventListener('click', cerrarTimer);
+
+  // =====================================================================
+  //  Panel del profe
+  // =====================================================================
+  async function abrirPanel() {
+    S.previa = false;
+    document.getElementById('btn-cambiar-vista').classList.add('oculto');
+    S.profe.alumnos = await api.alumnos();
+    if (S.profe.sel) {
+      S.profe.sel = S.profe.alumnos.find(function (a) { return a.id === S.profe.sel.id; }) || null;
+      if (S.profe.sel) return cargarAlumnoProfe();
+    }
+    renderPanel();
+  }
+
+  function renderPanel() {
+    mostrarCabecera(true);
+    var P = S.profe;
+    var lista = P.alumnos.filter(function (a) { return a.rol !== 'admin'; });
+    var cuenta = { todos: lista.length, pendiente: 0, activo: 0, vencido: 0 };
+    lista.forEach(function (a) { cuenta[estadoDe(a)]++; });
+    var filtros = [['todos', 'Todos'], ['pendiente', 'Pendientes'], ['activo', 'Activos'], ['vencido', 'Vencidos']];
+    app.innerHTML = '<div class="saludo"><p class="suave peq" style="margin:0">Panel del profe</p><h1 class="display">Alumnos</h1></div>' +
+      '<div class="filtros" role="group" aria-label="Filtrar alumnos" style="margin-top:14px">' + filtros.map(function (f) {
+        return '<button class="chip" type="button" data-filtro="' + f[0] + '" aria-pressed="' + (P.filtro === f[0]) + '">' + f[1] + '<small>' + cuenta[f[0]] + '</small></button>';
+      }).join('') + '</div>' +
+      '<div class="campo"><label for="buscar" class="oculto">Buscar alumno</label><input id="buscar" type="search" placeholder="Buscar por nombre o correo" value="' + esc(P.busqueda) + '"></div>' +
+      '<ul class="lista" id="lista-alumnos"></ul>' +
+      (cuenta.pendiente ? '' : '<p class="peq suave" style="margin-top:20px">Los alumnos crean su cuenta en esta misma página y aparecen aquí como pendientes para que los actives.</p>');
+    pintarLista();
+  }
+
+  function pintarLista() {
+    var P = S.profe, q = P.busqueda.toLowerCase();
+    var items = P.alumnos.filter(function (a) {
+      if (a.rol === 'admin') return false;
+      if (P.filtro !== 'todos' && estadoDe(a) !== P.filtro) return false;
+      return !q || (a.nombre + ' ' + a.email).toLowerCase().indexOf(q) >= 0;
+    });
+    document.getElementById('lista-alumnos').innerHTML = items.length ? items.map(function (a) {
+      var e = estadoDe(a);
+      return '<li><button class="alumno-fila" type="button" data-alumno="' + esc(a.id) + '">' +
+        '<span class="avatar" aria-hidden="true">' + esc(iniciales(a.nombre)) + '</span>' +
+        '<span class="ej-info"><span class="ej-nombre">' + esc(a.nombre || '(sin nombre)') + '</span><span class="ej-meta">' + esc(a.email) +
+        (a.vence ? ' · vence ' + esc(fmtFecha(a.vence)) : '') + '</span></span>' +
+        '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></button></li>';
+    }).join('') : '<li class="suave" style="padding:20px 4px">No hay alumnos en esta lista.</li>';
+  }
+
+  async function cargarAlumnoProfe() {
+    var a = S.profe.sel;
+    var r = await Promise.all([api.rutina(a.id), api.registros(a.id, haceDias(30))]);
+    S.profe.rutina = r[0]; S.profe.regs = r[1];
+    renderAlumnoProfe();
+  }
+
+  function sumarMes(base) {
+    var d = new Date((base > hoy() ? base : hoy()) + 'T12:00:00');
+    d.setMonth(d.getMonth() + 1);
+    return fechaLocal(d);
+  }
+
+  function renderAlumnoProfe() {
+    var P = S.profe, a = P.sel, e = estadoDe(a);
+    var y = window.scrollY;
+    var h = '<p style="margin:12px 0 0"><button class="boton-texto" type="button" data-accion="volver-lista" style="padding-left:0">' + ic('volver') + ' Alumnos</button></p>' +
+      '<div style="display:flex;align-items:center;gap:14px;margin:6px 0 18px">' +
+      '<span class="avatar" style="width:52px;height:52px;font-size:18px" aria-hidden="true">' + esc(iniciales(a.nombre)) + '</span>' +
+      '<div style="min-width:0;flex:1"><h1 class="display" style="font-size:30px">' + esc(a.nombre || '(sin nombre)') + '</h1>' +
+      '<p class="suave peq" style="margin:2px 0 0;overflow-wrap:anywhere">' + esc(a.email) + '</p></div>' +
+      '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></div>';
+
+    // Plan
+    h += '<form class="tarjeta" id="form-plan">' +
+      '<label style="display:flex;align-items:center;gap:12px;min-height:44px;margin-bottom:10px;font-weight:700;cursor:pointer">' +
+      '<input type="checkbox" id="p-activo" style="width:24px;min-height:24px;height:24px;accent-color:var(--acento)"' + (a.activo ? ' checked' : '') + '> Cuenta activa (pagó)</label>' +
+      '<div class="campo"><label for="p-vence">Plan vence el</label>' +
+      '<div style="display:flex;gap:8px"><input type="date" id="p-vence" value="' + esc(a.vence || '') + '" style="flex:1">' +
+      '<button class="boton boton-borde boton-chico" type="button" data-accion="mas-mes" style="min-height:48px">+1 mes</button></div>' +
+      '<span class="peq suave">Déjalo vacío si no quieres que venza.</span></div>' +
+      '<div class="acciones"><button class="boton" type="submit">Guardar plan</button>' +
+      '<button class="boton boton-borde" type="button" data-accion="previa">' + ic('play') + 'Ver como alumno</button></div></form>';
+
+    // Rutina
+    h += '<section class="seccion"><h3>Rutina</h3>';
+    if (!P.rutina.length) h += '<p class="suave">Todavía no tiene días. Agrega el primero o copia la rutina de otro alumno.</p>';
+    P.rutina.forEach(function (d, i) {
+      h += '<div class="dia-ed" data-dia-ed="' + d.id + '">';
+      if (P.editDia === d.id) h += formDia(d);
+      else h += '<div class="dia-ed-cab"><strong>' + esc(d.nombre) + (d.dia_semana ? ' <span class="suave peq">· ' + DIAS[d.dia_semana] + '</span>' : '') + '</strong>' +
+        '<button class="icono" type="button" data-mover-dia="-1" data-id="' + d.id + '" aria-label="Subir día"' + (i === 0 ? ' disabled' : '') + '>' + ic('arriba') + '</button>' +
+        '<button class="icono" type="button" data-mover-dia="1" data-id="' + d.id + '" aria-label="Bajar día"' + (i === P.rutina.length - 1 ? ' disabled' : '') + '>' + ic('abajo') + '</button>' +
+        '<button class="icono" type="button" data-editar-dia="' + d.id + '" aria-label="Editar día">' + ic('editar') + '</button>' +
+        '<button class="icono boton-peligro" type="button" data-borrar-dia="' + d.id + '" aria-label="Borrar día">' + ic('borrar') + '</button></div>';
+      d.ejercicios.forEach(function (x, j) {
+        if (P.editEj === x.id) { h += formEjercicio(x, d.id); return; }
+        h += '<div class="ej-ed"><span class="ej-info" data-editar-ej="' + x.id + '"><span class="ej-nombre" style="font-size:15px">' + (j + 1) + '. ' + esc(x.nombre) + '</span>' +
+          '<span class="ej-meta">' + x.series + ' × ' + esc(x.reps) + ' · ' + descansoTxt(x.descanso_seg) + (x.video ? (videoEmbed(x.video) ? ' · con video' : ' · link de video no válido') : ' · sin video') + '</span></span>' +
+          '<button class="icono" type="button" data-mover-ej="-1" data-id="' + x.id + '" aria-label="Subir ejercicio"' + (j === 0 ? ' disabled' : '') + '>' + ic('arriba') + '</button>' +
+          '<button class="icono" type="button" data-mover-ej="1" data-id="' + x.id + '" aria-label="Bajar ejercicio"' + (j === d.ejercicios.length - 1 ? ' disabled' : '') + '>' + ic('abajo') + '</button>' +
+          '<button class="icono" type="button" data-editar-ej="' + x.id + '" aria-label="Editar ejercicio">' + ic('editar') + '</button>' +
+          '<button class="icono boton-peligro" type="button" data-borrar-ej="' + x.id + '" aria-label="Borrar ejercicio">' + ic('borrar') + '</button></div>';
+      });
+      if (P.editEj === 'nuevo-' + d.id) h += formEjercicio(null, d.id);
+      else h += '<div style="padding:8px 8px 8px 12px"><button class="boton-texto" type="button" data-nuevo-ej="' + d.id + '" style="color:var(--acento)">+ Agregar ejercicio</button></div>';
+      h += '</div>';
+    });
+    if (P.nuevoDia) h += '<div class="dia-ed">' + formDia(null) + '</div>';
+    else h += '<button class="boton boton-borde ancho" type="button" data-accion="nuevo-dia">+ Agregar día</button>';
+
+    var otros = P.alumnos.filter(function (o) { return o.id !== a.id && o.rol !== 'admin'; });
+    if (otros.length) h += '<div class="campo" style="margin-top:18px"><label for="copiar-de">Copiar la rutina de otro alumno</label>' +
+      '<div style="display:flex;gap:8px"><select id="copiar-de" style="flex:1"><option value="">Elegir alumno…</option>' +
+      otros.map(function (o) { return '<option value="' + esc(o.id) + '">' + esc(o.nombre || o.email) + '</option>'; }).join('') +
+      '</select><button class="boton boton-borde boton-chico" type="button" data-accion="copiar" style="min-height:48px">Copiar</button></div>' +
+      '<span class="peq suave">Se agregan sus días al final; después puedes ajustarlos.</span></div>';
+    h += '</section>';
+
+    // Registros
+    h += '<section class="seccion"><h3>Lo que anotó (30 días)</h3>';
+    if (!P.regs.length) h += '<p class="suave">Aún no anota series.</p>';
+    else {
+      var nombres = {};
+      P.rutina.forEach(function (d) { d.ejercicios.forEach(function (x) { nombres[x.id] = x.nombre; }); });
+      var porFecha = {};
+      P.regs.forEach(function (r) { (porFecha[r.fecha] = porFecha[r.fecha] || {}); (porFecha[r.fecha][r.ejercicio_id] = porFecha[r.fecha][r.ejercicio_id] || []).push(r); });
+      Object.keys(porFecha).sort().reverse().forEach(function (f) {
+        h += '<div class="registros-dia tarjeta" style="padding:14px 16px"><h4>' + esc(DIAS[((new Date(f + 'T12:00:00').getDay() + 6) % 7) + 1]) + ' ' + esc(fmtFecha(f)) + '</h4>';
+        Object.keys(porFecha[f]).forEach(function (ej) {
+          var rs = porFecha[f][ej].sort(function (x, y) { return x.serie - y.serie; });
+          h += '<p><strong>' + esc(nombres[ej] || 'Ejercicio borrado') + ':</strong> <span class="suave">' + rs.map(function (r) { return fmtKg(r.kg) + '×' + (r.reps == null ? '–' : r.reps); }).join(' · ') + '</span></p>';
+        });
+        h += '</div>';
+      });
+    }
+    h += '</section>';
+    app.innerHTML = h;
+    window.scrollTo(0, y);
+  }
+
+  function formDia(d) {
+    return '<form class="form-ej" data-form-dia="' + (d ? d.id : 'nuevo') + '">' +
+      '<div class="campo"><label for="d-nombre">Nombre del día</label><input id="d-nombre" required maxlength="40" placeholder="Pierna" value="' + esc(d ? d.nombre : '') + '"></div>' +
+      '<div class="campo"><label for="d-semana">¿Qué día de la semana? (opcional)</label><select id="d-semana"><option value="">Sin día fijo</option>' +
+      DIAS.slice(1).map(function (n, i) { return '<option value="' + (i + 1) + '"' + (d && d.dia_semana === i + 1 ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>' +
+      '<span class="peq suave">Si lo pones, al alumno se le abre solo ese día cuando corresponde.</span></div>' +
+      '<div class="acciones"><button class="boton" type="submit">Guardar día</button><button class="boton boton-borde" type="button" data-accion="cancelar">Cancelar</button></div></form>';
+  }
+
+  var DESCANSOS = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
+  function formEjercicio(x, diaId) {
+    x = x || { nombre: '', series: 3, reps: '10', descanso_seg: 60, video: '', notas: '' };
+    var opciones = DESCANSOS.indexOf(x.descanso_seg) < 0 ? DESCANSOS.concat([x.descanso_seg]).sort(function (a, b) { return a - b; }) : DESCANSOS;
+    return '<form class="form-ej" data-form-ej="' + (x.id || 'nuevo') + '" data-dia="' + diaId + '">' +
+      '<div class="campo"><label for="e-nombre">Ejercicio</label><input id="e-nombre" required maxlength="80" placeholder="Sentadilla con barra" value="' + esc(x.nombre) + '"></div>' +
+      '<div class="fila-3"><div class="campo"><label for="e-series">Series</label><input id="e-series" type="number" inputmode="numeric" min="1" max="20" required value="' + x.series + '"></div>' +
+      '<div class="campo"><label for="e-reps">Reps</label><input id="e-reps" required maxlength="20" placeholder="10-12" value="' + esc(x.reps) + '"></div>' +
+      '<div class="campo"><label for="e-desc">Descanso</label><select id="e-desc">' + opciones.map(function (s) {
+        return '<option value="' + s + '"' + (s === x.descanso_seg ? ' selected' : '') + '>' + (s ? descansoTxt(s) : 'Ninguno') + '</option>';
+      }).join('') + '</select></div></div>' +
+      '<div class="campo"><label for="e-video">Link del video (Google Drive)</label><input id="e-video" type="url" inputmode="url" placeholder="https://drive.google.com/file/d/…" value="' + esc(x.video || '') + '">' +
+      '<span class="peq suave">En Drive: Compartir → "Cualquier persona con el enlace" → Copiar enlace.</span>' +
+      '<p class="peq oculto" id="e-video-error" style="color:var(--error);margin:4px 0 0"></p>' +
+      '<div><button class="boton-texto" type="button" data-accion="probar-video" style="padding-left:0;color:var(--acento)">' + ic('play') + ' Probar video</button></div><div id="e-video-prev"></div></div>' +
+      '<div class="campo"><label for="e-notas">Indicaciones (opcional)</label><textarea id="e-notas" maxlength="500" placeholder="Baja lento, 3 segundos">' + esc(x.notas || '') + '</textarea></div>' +
+      '<div class="acciones"><button class="boton" type="submit">Guardar ejercicio</button><button class="boton boton-borde" type="button" data-accion="cancelar">Cancelar</button></div></form>';
+  }
+
+  function validarVideo() {
+    var v = document.getElementById('e-video').value.trim();
+    var err = document.getElementById('e-video-error');
+    var malo = v && !videoEmbed(v);
+    err.textContent = malo ? 'No reconozco ese link. Copia el enlace de compartir de Drive (o de YouTube).' : '';
+    err.classList.toggle('oculto', !malo);
+    return !malo;
+  }
+
+  // Borrar pide un segundo toque (sin ventanas emergentes, funciona en todos los teléfonos)
+  function confirmar(btn) {
+    if (btn.dataset.seguro) return true;
+    btn.dataset.seguro = '1';
+    btn.style.background = 'var(--error)'; btn.style.color = 'var(--fondo)';
+    aviso('Toca de nuevo para borrar');
+    setTimeout(function () { if (btn.isConnected) { delete btn.dataset.seguro; btn.style.background = ''; btn.style.color = ''; } }, 3000);
+    return false;
+  }
+
+  async function guardarYRecargar(promesa, txt) {
+    try {
+      await promesa;
+      S.profe.editEj = null; S.profe.editDia = null; S.profe.nuevoDia = false;
+      await cargarAlumnoProfe();
+      if (txt) aviso(txt);
+    } catch (e) { aviso(errorTxt(e)); }
+  }
+
+  async function mover(lista, id, dir, guardarFn) {
+    var i = lista.findIndex(function (x) { return x.id === id; });
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= lista.length) return;
+    var orden = lista.map(function (x) { return x.id; });
+    orden.splice(j, 0, orden.splice(i, 1)[0]);
+    var cambios = [];
+    orden.forEach(function (oid, k) {
+      var x = lista.find(function (y) { return y.id === oid; });
+      if (x.orden !== k) cambios.push(guardarFn({ id: oid, orden: k }));
+    });
+    await guardarYRecargar(Promise.all(cambios));
+  }
+
+  async function copiarRutina(deId) {
+    var P = S.profe;
+    var origen = await api.rutina(deId);
+    if (!origen.length) { aviso('Ese alumno no tiene rutina.'); return; }
+    var base = P.rutina.length;
+    for (var i = 0; i < origen.length; i++) {
+      var d = origen[i];
+      var nd = await api.guardarDia({ alumno_id: P.sel.id, nombre: d.nombre, dia_semana: d.dia_semana, orden: base + i });
+      for (var k = 0; k < d.ejercicios.length; k++) {
+        var x = d.ejercicios[k];
+        await api.guardarEjercicio({ dia_id: nd.id, nombre: x.nombre, series: x.series, reps: x.reps, descanso_seg: x.descanso_seg, video: x.video, notas: x.notas, orden: k });
+      }
+    }
+  }
+
+  // =====================================================================
+  //  Eventos
+  // =====================================================================
+  app.addEventListener('click', async function (ev) {
+    var t = ev.target.closest('button, [data-editar-ej]');
+    if (!t) return;
+    var P = S.profe, d = t.dataset;
+
+    if (d.demo) { var u = await api.demoEntrar(d.demo); return iniciar(u); }
+    if (d.modo) return renderLogin(d.modo);
+    if (d.accion === 'recargar') { var us = await api.sesion(); return us ? iniciar(us) : renderLogin(); }
+
+    // alumno
+    if (d.dia) { S.diaSel = +d.dia; S.abierto = null; return renderAlumno(); }
+    if (d.abrir) {
+      S.abierto = S.abierto === +d.abrir ? null : +d.abrir;
+      renderAlumno();
+      var el = app.querySelector('[data-ej="' + d.abrir + '"]');
+      if (S.abierto && el && el.getBoundingClientRect().top < 60) el.scrollIntoView({ block: 'start' });
+      return;
+    }
+    if (d.check) { var art = t.closest('[data-ej]'); return guardarSerie(+art.dataset.ej, +d.check, false); }
+
+    // profe
+    if (d.filtro) { P.filtro = d.filtro; return renderPanel(); }
+    if (d.alumno) {
+      P.sel = P.alumnos.find(function (a) { return a.id === d.alumno; });
+      P.editEj = null; P.editDia = null; P.nuevoDia = false;
+      window.scrollTo(0, 0);
+      return cargarAlumnoProfe();
+    }
+    if (d.accion === 'volver-lista') { P.sel = null; window.scrollTo(0, 0); return abrirPanel(); }
+    if (d.accion === 'mas-mes') { var v = document.getElementById('p-vence'); v.value = sumarMes(v.value || P.sel.vence || ''); document.getElementById('p-activo').checked = true; return; }
+    if (d.accion === 'previa') {
+      S.alumno = P.sel; S.previa = true; S.diaSel = null;
+      window.scrollTo(0, 0);
+      return cargarRutina();
+    }
+    if (d.accion === 'nuevo-dia') { P.nuevoDia = true; P.editEj = null; P.editDia = null; renderAlumnoProfe(); return document.getElementById('d-nombre').focus(); }
+    if (d.accion === 'cancelar') { P.editEj = null; P.editDia = null; P.nuevoDia = false; return renderAlumnoProfe(); }
+    if (d.editarDia) { P.editDia = +d.editarDia; P.editEj = null; P.nuevoDia = false; renderAlumnoProfe(); return document.getElementById('d-nombre').focus(); }
+    if (d.borrarDia) {
+      var dd = P.rutina.find(function (x) { return x.id === +d.borrarDia; });
+      if (!confirmar(t)) return;
+      return guardarYRecargar(api.borrarDia(dd.id), 'Día borrado');
+    }
+    if (d.moverDia) return mover(P.rutina, +d.id, +d.moverDia, api.guardarDia);
+    if (d.nuevoEj) { P.editEj = 'nuevo-' + d.nuevoEj; P.editDia = null; P.nuevoDia = false; renderAlumnoProfe(); return document.getElementById('e-nombre').focus(); }
+    if (d.editarEj) { P.editEj = +d.editarEj; P.editDia = null; P.nuevoDia = false; renderAlumnoProfe(); return document.getElementById('e-nombre').focus(); }
+    if (d.borrarEj) {
+      if (!confirmar(t)) return;
+      return guardarYRecargar(api.borrarEjercicio(+d.borrarEj), 'Ejercicio borrado');
+    }
+    if (d.moverEj) {
+      var diaDe = P.rutina.find(function (x) { return x.ejercicios.some(function (y) { return y.id === +d.id; }); });
+      return mover(diaDe.ejercicios, +d.id, +d.moverEj, api.guardarEjercicio);
+    }
+    if (d.accion === 'probar-video') {
+      var prev = document.getElementById('e-video-prev');
+      if (!validarVideo()) { prev.innerHTML = ''; return; }
+      var url = document.getElementById('e-video').value.trim();
+      prev.innerHTML = url ? iframeVideo(url, 'vista previa') + '<p class="peq suave">Si sale "no tienes acceso", falta compartirlo como "Cualquier persona con el enlace".</p>' : '<p class="peq suave">Pega primero el link.</p>';
+      return;
+    }
+    if (d.accion === 'copiar') {
+      var de = document.getElementById('copiar-de').value;
+      if (!de) return aviso('Elige de quién copiar.');
+      t.disabled = true; t.textContent = 'Copiando…';
+      return guardarYRecargar(copiarRutina(de), 'Rutina copiada');
+    }
+  });
+
+  // Cambios en kg/reps de una serie ya marcada: se actualiza sola
+  app.addEventListener('change', function (ev) {
+    var inp = ev.target.closest('[data-campo]');
+    if (!inp) return;
+    var art = inp.closest('[data-ej]'), fila = inp.closest('[data-serie]');
+    var btn = fila.querySelector('[data-check]');
+    if (btn.getAttribute('aria-pressed') === 'true') guardarSerie(+art.dataset.ej, +fila.dataset.serie, true);
+  });
+
+  app.addEventListener('input', function (ev) {
+    if (ev.target.id === 'buscar') { S.profe.busqueda = ev.target.value; pintarLista(); }
+    if (ev.target.id === 'e-video') document.getElementById('e-video-error').classList.add('oculto');
+  });
+
+  app.addEventListener('submit', function (ev) {
+    var f = ev.target, P = S.profe;
+    if (f.id === 'form-plan') {
+      ev.preventDefault();
+      var c = { activo: document.getElementById('p-activo').checked, vence: document.getElementById('p-vence').value || null };
+      return guardarYRecargar(api.actualizarPerfil(P.sel.id, c).then(function (n) {
+        Object.assign(P.sel, n);
+        var i = P.alumnos.findIndex(function (a) { return a.id === n.id; });
+        if (i >= 0) P.alumnos[i] = P.sel;
+      }), 'Plan guardado');
+    }
+    if (f.dataset.formDia) {
+      ev.preventDefault();
+      var nombre = document.getElementById('d-nombre').value.trim();
+      if (!nombre) return aviso('Ponle nombre al día.');
+      var sem = document.getElementById('d-semana').value;
+      var dia = { nombre: nombre, dia_semana: sem ? +sem : null };
+      if (f.dataset.formDia === 'nuevo') { dia.alumno_id = P.sel.id; dia.orden = P.rutina.length; }
+      else dia.id = +f.dataset.formDia;
+      return guardarYRecargar(api.guardarDia(dia), 'Día guardado');
+    }
+    if (f.dataset.formEj) {
+      ev.preventDefault();
+      var n = document.getElementById('e-nombre').value.trim();
+      var series = parseInt(document.getElementById('e-series').value, 10);
+      var reps = document.getElementById('e-reps').value.trim();
+      if (!n || !reps || !(series >= 1 && series <= 20)) return aviso('Revisa nombre, series (1 a 20) y reps.');
+      if (!validarVideo()) return;
+      var ej = {
+        nombre: n, series: series, reps: reps,
+        descanso_seg: +document.getElementById('e-desc').value,
+        video: document.getElementById('e-video').value.trim() || null,
+        notas: document.getElementById('e-notas').value.trim() || null
+      };
+      if (f.dataset.formEj === 'nuevo') {
+        var dEj = P.rutina.find(function (x) { return x.id === +f.dataset.dia; });
+        ej.dia_id = dEj.id; ej.orden = dEj.ejercicios.length;
+      } else ej.id = +f.dataset.formEj;
+      return guardarYRecargar(api.guardarEjercicio(ej), 'Ejercicio guardado');
+    }
+  });
+
+  document.getElementById('btn-salir').addEventListener('click', async function () {
+    cerrarTimer();
+    await api.salir();
+    S.perfil = null; S.alumno = null; S.previa = false; S.profe.sel = null; S.diaSel = null;
+    renderLogin();
+  });
+  document.getElementById('btn-cambiar-vista').addEventListener('click', function () {
+    cerrarTimer(); window.scrollTo(0, 0); abrirPanel();
+  });
+
+  // ---------- arranque ----------
+  (async function () {
+    if (!DEMO && !window.supabase) {
+      app.innerHTML = '<div class="vacio"><p class="msg error">No se pudo cargar. Revisa tu conexión y recarga la página.</p></div>';
+      return;
+    }
+    try {
+      var u = await api.sesion();
+      if (u) await iniciar(u); else renderLogin();
+    } catch (e) { renderLogin('entrar', { tipo: 'error', texto: errorTxt(e) }); }
+  })();
+})();
