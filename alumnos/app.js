@@ -694,7 +694,7 @@
       '<div class="campo"><label for="p-vence">Plan vence el</label>' +
       '<div style="display:flex;gap:8px"><input type="date" id="p-vence" value="' + esc(a.vence || '') + '" style="flex:1">' +
       '<button class="boton boton-borde boton-chico" type="button" data-accion="mas-mes" style="min-height:48px">+1 mes</button></div>' +
-      '<span class="peq suave">Déjalo vacío si no quieres que venza.</span></div>' +
+      '<span class="peq suave">Usa <strong>+1 mes</strong> al recibir el pago. <button class="boton-texto" type="button" data-accion="sin-fecha" style="min-height:32px;padding:0 4px;color:var(--acento)">Quitar fecha</button></span></div>' +
       '<div class="acciones"><button class="boton" type="submit">Guardar plan</button>' +
       '<button class="boton boton-borde" type="button" data-accion="previa">' + ic('play') + 'Ver como alumno</button></div></form>';
 
@@ -1113,6 +1113,7 @@
       return cargarAlumnoProfe();
     }
     if (d.accion === 'volver-lista') { P.sel = null; window.scrollTo(0, 0); return abrirPanel(); }
+    if (d.accion === 'sin-fecha') { document.getElementById('p-vence').value = ''; return; }
     if (d.accion === 'mas-mes') { var v = document.getElementById('p-vence'); v.value = sumarMes(v.value || P.sel.vence || ''); document.getElementById('p-activo').checked = true; return; }
     if (d.accion === 'previa') {
       S.alumno = P.sel; S.previa = true; S.diaSel = null;
@@ -1200,6 +1201,11 @@
     if (f.id === 'form-plan') {
       ev.preventDefault();
       var c = { activo: document.getElementById('p-activo').checked, vence: document.getElementById('p-vence').value || null };
+      // En iPhone, tocar el campo de fecha pone "hoy" solo: pedir confirmación si queda vencido o venciendo hoy
+      if (c.activo && c.vence && c.vence <= hoy()) {
+        var bt = f.querySelector('button[type=submit]');
+        if (!confirmar(bt, c.vence === hoy() ? 'Ojo: la mensualidad vencería HOY. Toca Guardar de nuevo si es correcto' : 'Ojo: esa fecha ya pasó. Toca Guardar de nuevo si es correcto')) return;
+      }
       return guardarYRecargar(api.actualizarPerfil(P.sel.id, c).then(function (n) {
         Object.assign(P.sel, n);
         var i = P.alumnos.findIndex(function (a) { return a.id === n.id; });
