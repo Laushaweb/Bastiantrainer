@@ -576,10 +576,11 @@
   // =====================================================================
   function cabeceraPanel(activa) {
     return '<div class="saludo"><p class="suave peq" style="margin:0">Panel del profe</p>' +
-      '<h1 class="display">' + (activa === 'pagina' ? 'Mi página' : 'Alumnos') + '</h1></div>' +
+      '<h1 class="display">' + ({ pagina: 'Mi página', coaches: 'Coaches' }[activa] || 'Alumnos') + '</h1></div>' +
       '<div class="segmento" role="tablist" aria-label="Secciones del panel">' +
-      '<button type="button" role="tab" data-vista="alumnos" aria-selected="' + (activa === 'alumnos') + '">Alumnos</button>' +
-      '<button type="button" role="tab" data-vista="pagina" aria-selected="' + (activa === 'pagina') + '">Mi página</button></div>';
+      [['alumnos', 'Alumnos'], ['coaches', 'Coaches'], ['pagina', 'Mi página']].map(function (x) {
+        return '<button type="button" role="tab" data-vista="' + x[0] + '" aria-selected="' + (activa === x[0]) + '">' + x[1] + '</button>';
+      }).join('') + '</div>';
   }
 
   async function abrirPanel() {
@@ -591,7 +592,39 @@
       S.profe.sel = S.profe.alumnos.find(function (a) { return a.id === S.profe.sel.id; }) || null;
       if (S.profe.sel) return cargarAlumnoProfe();
     }
+    if (S.profe.vista === 'coaches') return renderCoaches();
     renderPanel();
+  }
+
+  // ---------- Pestaña Coaches ----------
+  function renderCoaches() {
+    mostrarCabecera(true);
+    var P = S.profe;
+    var coaches = P.alumnos.filter(function (a) { return a.rol === 'admin'; });
+    var candidatos = P.alumnos.filter(function (a) { return a.rol !== 'admin'; });
+    var h = cabeceraPanel('coaches') +
+      '<p class="suave" style="margin:0 0 14px">Los coaches pueden activar alumnos, editar rutinas y cambiar la página de inicio. Dale este permiso solo a gente de confianza.</p>' +
+      '<ul class="lista">' + coaches.map(function (a) {
+        var yo = S.perfil && S.perfil.id === a.id;
+        return '<li style="display:flex;align-items:center;gap:8px">' +
+          '<button class="alumno-fila" type="button" data-alumno="' + esc(a.id) + '" style="flex:1;min-width:0">' +
+          '<span class="avatar" aria-hidden="true">' + esc(iniciales(a.nombre)) + '</span>' +
+          '<span class="ej-info"><span class="ej-nombre">' + esc(a.nombre || '(sin nombre)') + (yo ? ' <span class="estado admin">Tú</span>' : '') + '</span>' +
+          '<span class="ej-meta" style="overflow-wrap:anywhere">' + esc(a.email) + '</span></span></button>' +
+          (yo ? '' : '<button class="boton-texto boton-peligro" type="button" data-accion="quitar-coach" data-id="' + esc(a.id) + '">Quitar</button>') +
+          '</li>';
+      }).join('') + '</ul>' +
+      '<div class="tarjeta" style="margin-top:20px">' +
+      '<p style="margin:0 0 10px;font-weight:700">Agregar coach</p>' +
+      (candidatos.length ?
+        '<div class="campo"><label for="nuevo-coach">Elige a la persona (tiene que haber creado su cuenta)</label>' +
+        '<select id="nuevo-coach"><option value="">Elegir…</option>' + candidatos.map(function (a) {
+          return '<option value="' + esc(a.id) + '">' + esc((a.nombre || '(sin nombre)') + ' · ' + a.email) + '</option>';
+        }).join('') + '</select></div>' +
+        '<button class="boton boton-borde" type="button" data-accion="hacer-coach">Hacer coach</button>' :
+        '<p class="suave peq" style="margin:0">Primero la persona tiene que crear su cuenta en esta página.</p>') +
+      '</div>';
+    app.innerHTML = h;
   }
 
   function renderPanel() {
@@ -600,7 +633,7 @@
     var lista = P.alumnos.filter(function (a) { return a.rol !== 'admin'; });
     var cuenta = { todos: lista.length, pendiente: 0, activo: 0, vencido: 0, coach: P.alumnos.length - lista.length };
     lista.forEach(function (a) { cuenta[estadoDe(a)]++; });
-    var filtros = [['todos', 'Todos'], ['pendiente', 'Pendientes'], ['activo', 'Activos'], ['vencido', 'Vencidos'], ['coach', 'Coaches']];
+    var filtros = [['todos', 'Todos'], ['pendiente', 'Pendientes'], ['activo', 'Activos'], ['vencido', 'Vencidos']];
     app.innerHTML = cabeceraPanel('alumnos') +
       '<div class="filtros" role="group" aria-label="Filtrar alumnos" style="margin-top:14px">' + filtros.map(function (f) {
         return '<button class="chip" type="button" data-filtro="' + f[0] + '" aria-pressed="' + (P.filtro === f[0]) + '">' + f[1] + '<small>' + cuenta[f[0]] + '</small></button>';
@@ -647,7 +680,7 @@
   function renderAlumnoProfe() {
     var P = S.profe, a = P.sel, e = estadoDe(a);
     var y = window.scrollY;
-    var h = '<p style="margin:12px 0 0"><button class="boton-texto" type="button" data-accion="volver-lista" style="padding-left:0">' + ic('volver') + ' Alumnos</button></p>' +
+    var h = '<p style="margin:12px 0 0"><button class="boton-texto" type="button" data-accion="volver-lista" style="padding-left:0">' + ic('volver') + (P.vista === 'coaches' ? ' Coaches' : ' Alumnos') + '</button></p>' +
       '<div style="display:flex;align-items:center;gap:14px;margin:6px 0 18px">' +
       '<span class="avatar" style="width:52px;height:52px;font-size:18px" aria-hidden="true">' + esc(iniciales(a.nombre)) + '</span>' +
       '<div style="min-width:0;flex:1"><h1 class="display" style="font-size:30px">' + esc(a.nombre || '(sin nombre)') + '</h1>' +
@@ -665,19 +698,6 @@
       '<div class="acciones"><button class="boton" type="submit">Guardar plan</button>' +
       '<button class="boton boton-borde" type="button" data-accion="previa">' + ic('play') + 'Ver como alumno</button></div></form>';
 
-    // Permisos de coach
-    var yo = S.perfil && S.perfil.id === a.id;
-    h += '<div class="tarjeta" style="margin-top:14px">' +
-      '<p style="margin:0 0 4px;font-weight:700">Permisos de coach</p>';
-    if (a.rol === 'admin') {
-      h += '<p class="suave peq" style="margin:0 0 12px">' + (yo ? 'Eres coach. No puedes quitarte tus propios permisos.' :
-        'Puede activar alumnos, editar rutinas y cambiar la página de inicio.') + '</p>' +
-        (yo ? '' : '<button class="boton boton-borde boton-chico boton-peligro" type="button" data-accion="quitar-coach">Quitar permisos de coach</button>');
-    } else {
-      h += '<p class="suave peq" style="margin:0 0 12px">Dale permisos de coach a alguien de confianza: podrá activar alumnos, editar rutinas y cambiar la página de inicio.</p>' +
-        '<button class="boton boton-borde boton-chico" type="button" data-accion="hacer-coach">Hacer coach</button>';
-    }
-    h += '</div>';
     if (a.rol === 'admin') h += '<p style="margin-top:10px"><button class="boton boton-borde boton-chico" type="button" data-accion="previa">' + ic('play') + 'Ver su rutina como alumno</button></p>';
 
     // Rutina
@@ -1101,13 +1121,19 @@
     }
     if (d.accion === 'hacer-coach' || d.accion === 'quitar-coach') {
       var hacer = d.accion === 'hacer-coach';
-      if (!confirmar(t, hacer ? 'Toca de nuevo para hacerlo coach' : 'Toca de nuevo para quitarle los permisos')) return;
-      var cambios = hacer ? { rol: 'admin', activo: true, vence: null } : { rol: 'alumno', activo: false, vence: null };
-      return guardarYRecargar(api.actualizarPerfil(P.sel.id, cambios).then(function (n) {
-        Object.assign(P.sel, n);
+      var idc = hacer ? document.getElementById('nuevo-coach').value : d.id;
+      if (!idc) return aviso('Elige a quién hacer coach.');
+      var persona = P.alumnos.find(function (x) { return x.id === idc; });
+      if (!confirmar(t, hacer ? 'Toca de nuevo para hacer coach a ' + persona.nombre : 'Toca de nuevo para quitarle los permisos a ' + persona.nombre)) return;
+      t.disabled = true;
+      try {
+        var n = await api.actualizarPerfil(idc, hacer ? { rol: 'admin', activo: true, vence: null } : { rol: 'alumno', activo: false, vence: null });
         var k = P.alumnos.findIndex(function (x) { return x.id === n.id; });
-        if (k >= 0) P.alumnos[k] = P.sel;
-      }), hacer ? 'Ahora es coach' : 'Ya no es coach');
+        if (k >= 0) P.alumnos[k] = n;
+        renderCoaches();
+        aviso(hacer ? persona.nombre + ' ahora es coach' : persona.nombre + ' ya no es coach');
+      } catch (e) { t.disabled = false; aviso(errorTxt(e)); }
+      return;
     }
     if (d.accion === 'nuevo-dia') { P.nuevoDia = true; P.editEj = null; P.editDia = null; renderAlumnoProfe(); return document.getElementById('d-nombre').focus(); }
     if (d.accion === 'cancelar') { P.editEj = null; P.editDia = null; P.nuevoDia = false; return renderAlumnoProfe(); }
