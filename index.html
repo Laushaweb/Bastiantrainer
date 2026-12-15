@@ -375,7 +375,7 @@
   // Si ese archivo no carga, se muestra el contenido que está escrito arriba como respaldo.
   (function(){
     function valor(obj, ruta){ return ruta.split('.').reduce(function(o,k){ return o==null?null:o[k]; }, obj); }
-    function esc(t){ var d=document.createElement('div'); d.textContent=t==null?'':String(t); return d.innerHTML; }
+    function esc(t){ return String(t==null?'':t).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
     function wa(num, texto){ return 'https://wa.me/'+String(num).replace(/\D/g,'')+(texto?'?text='+encodeURIComponent(texto):''); }
 
     function aplicar(c){
