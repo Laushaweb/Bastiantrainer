@@ -32,6 +32,18 @@
   function descansoTxt(s) { return !s ? 'sin descanso' : s < 60 ? s + ' s' : (s % 60 ? fmtSeg(s) + ' min' : s / 60 + ' min'); }
   function porOrden(a, b) { return (a.orden - b.orden) || (a.id > b.id ? 1 : -1); }
   function iniciales(n) { return (n || '?').trim().split(/\s+/).slice(0, 2).map(function (p) { return p[0]; }).join('').toUpperCase(); }
+  // Teléfono: solo números; 9XXXXXXXX (celular chileno) pasa a 569XXXXXXXX
+  function normalizarTel(t) {
+    var d = String(t || '').replace(/\D/g, '');
+    if (d.length === 9 && d[0] === '9') d = '56' + d;
+    return d.length >= 8 && d.length <= 15 ? d : null;
+  }
+  function fmtTel(d) {
+    if (!d) return '';
+    var m = String(d).match(/^56(9)(\d{4})(\d{4})$/);
+    return m ? '+56 ' + m[1] + ' ' + m[2] + ' ' + m[3] : '+' + d;
+  }
+  function waA(tel, msg) { return 'https://wa.me/' + tel + (msg ? '?text=' + encodeURIComponent(msg) : ''); }
   function wa(msg) { return 'https://wa.me/' + String(CFG.whatsapp || '').replace(/\D/g, '') + (msg ? '?text=' + encodeURIComponent(msg) : ''); }
 
   var ICONOS = {
@@ -105,12 +117,13 @@
     return {
       sesion: async function () { var r = await sb.auth.getSession(); return r.data.session ? r.data.session.user : null; },
       entrar: async function (email, clave) { return ok(await sb.auth.signInWithPassword({ email: email, password: clave })).user; },
-      registrar: async function (nombre, email, clave) {
-        var d = ok(await sb.auth.signUp({ email: email, password: clave, options: { data: { nombre: nombre } } }));
+      registrar: async function (nombre, email, clave, telefono) {
+        var d = ok(await sb.auth.signUp({ email: email, password: clave, options: { data: { nombre: nombre, telefono: telefono } } }));
         return d.session ? d.user : null;
       },
       salir: async function () { await sb.auth.signOut(); },
       perfil: async function (id) { return ok(await sb.from('perfiles').select('*').eq('id', id).maybeSingle()); },
+      actualizarMiTelefono: async function (tel) { return ok(await sb.rpc('actualizar_mi_telefono', { tel: tel })); },
       rutina: async function (alumnoId) {
         var d = ok(await sb.from('dias').select('*, ejercicios(*, biblioteca(*))').eq('alumno_id', alumnoId));
         d.sort(porOrden); d.forEach(function (x) { x.ejercicios.sort(porOrden); });
@@ -169,8 +182,8 @@
     var D = {
       perfiles: [
         { id: 'p1', email: 'profe@demo.cl', nombre: 'Bastian Ortubia', rol: 'admin', activo: true, vence: null },
-        { id: 'a1', email: 'camila@demo.cl', nombre: 'Camila Rojas', rol: 'alumno', activo: true, vence: fechaLocal(en30) },
-        { id: 'a2', email: 'diego@demo.cl', nombre: 'Diego Flores', rol: 'alumno', activo: false, vence: null },
+        { id: 'a1', email: 'camila@demo.cl', nombre: 'Camila Rojas', rol: 'alumno', activo: true, vence: fechaLocal(en30), telefono: '56911112222' },
+        { id: 'a2', email: 'diego@demo.cl', nombre: 'Diego Flores', rol: 'alumno', activo: false, vence: null, telefono: '56933334444' },
         { id: 'a3', email: 'javiera@demo.cl', nombre: 'Javiera Soto', rol: 'alumno', activo: true, vence: haceDias(5) }
       ],
       dias: [], ejercicios: [], registros: [],
@@ -214,6 +227,10 @@
       sesion: function () { return res(yo ? { id: yo.id } : null); },
       entrar: function () { return Promise.reject(new Error('En el modo demo usa los botones de abajo.')); },
       registrar: function () { return Promise.reject(new Error('En el modo demo no se crean cuentas.')); },
+      actualizarMiTelefono: function (tel) {
+        var d = normalizarTel(tel); if (!d) return Promise.reject(new Error('Ese número no parece válido'));
+        yo.telefono = d; return res(d);
+      },
       salir: function () { yo = null; return res(null); },
       perfil: function (id) { return res(D.perfiles.find(function (p) { return p.id === id; })); },
       rutina: function (aid) {
@@ -318,7 +335,9 @@
         '<button type="button" role="tab" data-modo="crear" aria-selected="' + (modo === 'crear') + '">Crear cuenta</button></div>' +
         (msg ? '<p class="msg ' + (msg.tipo || '') + '">' + esc(msg.texto) + '</p>' : '') +
         '<form id="form-login" novalidate>' +
-        (modo === 'crear' ? '<div class="campo"><label for="f-nombre">Nombre y apellido</label><input id="f-nombre" autocomplete="name" required maxlength="80"></div>' : '') +
+        (modo === 'crear' ? '<div class="campo"><label for="f-nombre">Nombre y apellido</label><input id="f-nombre" autocomplete="name" required maxlength="80"></div>' +
+          '<div class="campo"><label for="f-tel">WhatsApp</label><input id="f-tel" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="9 1234 5678">' +
+          '<span class="peq suave">Solo lo ve el profe, para coordinar tu plan contigo.</span></div>' : '') +
         '<div class="campo"><label for="f-email">Correo</label><input id="f-email" type="email" autocomplete="email" inputmode="email" required placeholder="nombre@gmail.com"></div>' +
         '<div class="campo"><label for="f-clave">Clave</label><input id="f-clave" type="password" autocomplete="' + (modo === 'crear' ? 'new-password' : 'current-password') + '" required minlength="6"' + (modo === 'crear' ? ' placeholder="Mínimo 6 caracteres"' : '') + '></div>' +
         '<button class="boton ancho" type="submit">' + (modo === 'crear' ? 'Crear mi cuenta' : 'Ingresar') + '</button>' +
@@ -337,24 +356,32 @@
     ev.preventDefault();
     var crear = !!document.getElementById('f-nombre');
     var nombre = crear ? document.getElementById('f-nombre').value.trim() : '';
+    var telTxt = crear ? document.getElementById('f-tel').value.trim() : '';
+    var tel = crear ? normalizarTel(telTxt) : null;
     var email = document.getElementById('f-email').value.trim();
     var clave = document.getElementById('f-clave').value;
     var modo = crear ? 'crear' : 'entrar';
     if ((crear && !nombre) || !email || !clave) return renderLogin(modo, { tipo: 'error', texto: 'Completa todos los campos.' });
     if (!/^\S+@\S+\.\S+$/.test(email)) return renderLogin(modo, { tipo: 'error', texto: 'Ese correo no parece válido.' });
-    if (crear && clave.length < 6) return renderLogin(modo, { tipo: 'error', texto: 'La clave debe tener al menos 6 caracteres.' });
+    if (crear && !tel) return volverLogin(modo, 'Revisa tu WhatsApp: escribe tu número, por ejemplo 9 1234 5678.', nombre, email, telTxt);
+    if (crear && clave.length < 6) return volverLogin(modo, 'La clave debe tener al menos 6 caracteres.', nombre, email, telTxt);
     var btn = ev.target.querySelector('button[type=submit]');
     btn.disabled = true; btn.textContent = 'Un momento…';
     try {
-      var u = crear ? await api.registrar(nombre, email, clave) : await api.entrar(email, clave);
+      var u = crear ? await api.registrar(nombre, email, clave, tel) : await api.entrar(email, clave);
       if (!u) return renderLogin('entrar', { tipo: 'ok', texto: 'Cuenta creada. Te enviamos un correo para confirmarla; después ingresa aquí.' });
       await iniciar(u);
     } catch (e) {
-      renderLogin(modo, { tipo: 'error', texto: errorTxt(e) });
-      var em = document.getElementById('f-email'); if (em) em.value = email;
-      var nm = document.getElementById('f-nombre'); if (nm) nm.value = nombre;
+      volverLogin(modo, errorTxt(e), nombre, email, telTxt);
     }
   });
+  // Muestra el error sin borrar lo que la persona ya escribió
+  function volverLogin(modo, texto, nombre, email, tel) {
+    renderLogin(modo, { tipo: 'error', texto: texto });
+    var em = document.getElementById('f-email'); if (em) em.value = email || '';
+    var nm = document.getElementById('f-nombre'); if (nm) nm.value = nombre || '';
+    var tl = document.getElementById('f-tel'); if (tl) tl.value = tel || '';
+  }
 
   // =====================================================================
   //  Entrada según el perfil
@@ -434,6 +461,10 @@
         'Renueva con el profe y vuelves a ver tu rutina y tu historial, tal como lo dejaste.' :
         'Elige un plan y escríbele al profe. Cuando confirme tu pago, tu rutina aparece aquí sola, no tienes que recargar.') + '</p>' +
       '<a class="boton ancho" href="' + wa(msgGeneral) + '" target="_blank" rel="noopener">' + ic('whatsapp') + 'Escribirle al profe</a></div>' +
+      (p.telefono ? '' : '<form class="tarjeta" id="form-mi-tel" style="margin-top:14px">' +
+        '<p style="margin:0 0 4px;font-weight:700">Deja tu WhatsApp</p><p class="suave peq" style="margin:0 0 10px">Así el profe te puede escribir para coordinar tu plan. Solo lo ve él.</p>' +
+        '<div style="display:flex;gap:8px"><label for="mi-tel" class="oculto">Tu WhatsApp</label><input id="mi-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="9 1234 5678" style="flex:1">' +
+        '<button class="boton boton-chico" type="submit" style="min-height:48px">Guardar</button></div></form>') +
       '<section class="seccion" id="planes-alumno"><h3>Planes y precios</h3><p class="suave peq">Cargando planes…</p></section>';
     vigilarActivacion();
     cargarPlanes().then(function (planes) {
@@ -706,7 +737,7 @@
       '<div class="filtros" role="group" aria-label="Filtrar alumnos" style="margin-top:14px">' + filtros.map(function (f) {
         return '<button class="chip" type="button" data-filtro="' + f[0] + '" aria-pressed="' + (P.filtro === f[0]) + '">' + f[1] + '<small>' + cuenta[f[0]] + '</small></button>';
       }).join('') + '</div>' +
-      '<div class="campo"><label for="buscar" class="oculto">Buscar alumno</label><input id="buscar" type="search" placeholder="Buscar por nombre o correo" value="' + esc(P.busqueda) + '"></div>' +
+      '<div class="campo"><label for="buscar" class="oculto">Buscar alumno</label><input id="buscar" type="search" placeholder="Buscar por nombre, correo o teléfono" value="' + esc(P.busqueda) + '"></div>' +
       '<ul class="lista" id="lista-alumnos"></ul>' +
       (cuenta.pendiente ? '' : '<p class="peq suave" style="margin-top:20px">Los alumnos crean su cuenta en esta misma página y aparecen aquí como pendientes para que los actives.</p>');
     pintarLista();
@@ -720,16 +751,26 @@
         if (a.rol === 'admin') return false;
         if (P.filtro !== 'todos' && estadoDe(a) !== P.filtro) return false;
       }
-      return !q || (a.nombre + ' ' + a.email).toLowerCase().indexOf(q) >= 0;
+      return !q || (a.nombre + ' ' + a.email + ' ' + (a.telefono || '')).toLowerCase().indexOf(q.replace(/^\+/, '')) >= 0;
     });
     document.getElementById('lista-alumnos').innerHTML = items.length ? items.map(function (a) {
       var e = estadoDe(a);
-      return '<li><button class="alumno-fila" type="button" data-alumno="' + esc(a.id) + '">' +
+      return '<li style="display:flex;align-items:center;gap:4px"><button class="alumno-fila" type="button" data-alumno="' + esc(a.id) + '" style="flex:1;min-width:0">' +
         '<span class="avatar" aria-hidden="true">' + esc(iniciales(a.nombre)) + '</span>' +
-        '<span class="ej-info"><span class="ej-nombre">' + esc(a.nombre || '(sin nombre)') + '</span><span class="ej-meta">' + esc(a.email) +
+        '<span class="ej-info"><span class="ej-nombre">' + esc(a.nombre || '(sin nombre)') + '</span><span class="ej-meta" style="overflow-wrap:anywhere">' + esc(a.telefono ? fmtTel(a.telefono) : a.email) +
         (a.vence ? ' · vence ' + esc(fmtFecha(a.vence)) : '') + '</span></span>' +
-        '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></button></li>';
+        '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></button>' +
+        (a.telefono ? '<a class="icono icono-wa" href="' + esc(waA(a.telefono, mensajeAlumno(a))) + '" target="_blank" rel="noopener" aria-label="WhatsApp a ' + esc(a.nombre) + '">' + ic('whatsapp') + '</a>' : '') + '</li>';
     }).join('') : '<li class="suave" style="padding:20px 4px">No hay alumnos en esta lista.</li>';
+  }
+
+  // Mensaje listo para WhatsApp según el estado del alumno
+  function mensajeAlumno(a) {
+    var n = (a.nombre || '').split(' ')[0];
+    var e = estadoDe(a);
+    if (e === 'pendiente') return 'Hola ' + n + ', te escribo de parte de Bastian Ortubia, Personal Trainer. Vi que te registraste en la zona de alumnos de bastiantrainer.cl. ¿Te gustaría partir con algún plan? Te cuento las opciones.';
+    if (e === 'vencido') return 'Hola ' + n + ', te escribo de parte de Bastian Ortubia. Tu mensualidad venció el ' + fmtFecha(a.vence) + '. ¿Quieres renovarla para seguir con tu rutina?';
+    return 'Hola ' + n + ', ';
   }
 
   async function cargarAlumnoProfe() {
@@ -752,8 +793,11 @@
       '<div style="display:flex;align-items:center;gap:14px;margin:6px 0 18px">' +
       '<span class="avatar" style="width:52px;height:52px;font-size:18px" aria-hidden="true">' + esc(iniciales(a.nombre)) + '</span>' +
       '<div style="min-width:0;flex:1"><h1 class="display" style="font-size:30px">' + esc(a.nombre || '(sin nombre)') + '</h1>' +
-      '<p class="suave peq" style="margin:2px 0 0;overflow-wrap:anywhere">' + esc(a.email) + '</p></div>' +
-      '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></div>';
+      '<p class="suave peq" style="margin:2px 0 0;overflow-wrap:anywhere">' + esc(a.email) + (a.telefono ? ' · ' + esc(fmtTel(a.telefono)) : '') + '</p></div>' +
+      '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></div>' +
+      (a.telefono ? '<a class="boton ancho boton-wa" href="' + esc(waA(a.telefono, mensajeAlumno(a))) + '" target="_blank" rel="noopener" style="margin-bottom:14px">' + ic('whatsapp') +
+        (e === 'pendiente' ? 'Escribirle para ofrecerle un plan' : e === 'vencido' ? 'Escribirle para renovar' : 'Escribirle por WhatsApp') + '</a>' :
+        (a.rol !== 'admin' ? '<p class="peq suave" style="margin:0 0 14px">Sin WhatsApp registrado: se le pedirá la próxima vez que entre.</p>' : ''));
 
     // Plan (solo alumnos)
     if (a.rol !== 'admin') h += '<form class="tarjeta" id="form-plan">' +
@@ -1491,6 +1535,14 @@
 
   app.addEventListener('submit', function (ev) {
     var f = ev.target, P = S.profe;
+    if (f.id === 'form-mi-tel') {
+      ev.preventDefault();
+      var mt = document.getElementById('mi-tel').value;
+      if (!normalizarTel(mt)) return aviso('Ese número no parece válido. Ejemplo: 9 1234 5678');
+      return api.actualizarMiTelefono(mt).then(function (d) {
+        S.perfil.telefono = d; f.remove(); aviso('¡Listo! El profe ya tiene tu número');
+      }).catch(function (e) { aviso(errorTxt(e)); });
+    }
     if (f.id === 'form-plan') {
       ev.preventDefault();
       var c = { activo: document.getElementById('p-activo').checked, vence: document.getElementById('p-vence').value || null };

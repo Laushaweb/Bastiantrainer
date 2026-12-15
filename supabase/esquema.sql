@@ -158,6 +158,36 @@ drop trigger if exists proteger_rol on public.perfiles;
 create trigger proteger_rol before update on public.perfiles
   for each row execute function public.proteger_rol();
 
+-- ---------- Teléfono (WhatsApp) de cada persona ----------
+create or replace function public.normalizar_telefono(t text) returns text
+language plpgsql immutable set search_path = public as $$
+declare d text := regexp_replace(coalesce(t, ''), '\D', '', 'g');
+begin
+  if length(d) = 9 and left(d, 1) = '9' then d := '56' || d; end if;
+  if length(d) between 8 and 15 then return d; end if;
+  return null;
+end $$;
+alter table public.perfiles add column if not exists telefono text check (telefono is null or telefono ~ '^[0-9]{8,15}$');
+create or replace function public.nuevo_usuario() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into perfiles (id, email, nombre, telefono)
+  values (new.id, new.email, left(coalesce(new.raw_user_meta_data->>'nombre', ''), 80),
+          public.normalizar_telefono(new.raw_user_meta_data->>'telefono'));
+  return new;
+end $$;
+create or replace function public.actualizar_mi_telefono(tel text) returns text
+language plpgsql security definer set search_path = public as $$
+declare d text := public.normalizar_telefono(tel);
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión primero'; end if;
+  if d is null then raise exception 'Ese número no parece válido'; end if;
+  update perfiles set telefono = d where id = auth.uid();
+  return d;
+end $$;
+revoke execute on function public.actualizar_mi_telefono(text) from public, anon;
+grant execute on function public.actualizar_mi_telefono(text) to authenticated;
+
 -- ---------- Biblioteca de ejercicios ----------
 create table if not exists public.biblioteca (
   id            bigint generated always as identity primary key,
