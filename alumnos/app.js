@@ -119,7 +119,16 @@
         var id = e.id; var c = Object.assign({}, e); delete c.id;
         return ok(id ? await sb.from('ejercicios').update(c).eq('id', id).select().single() : await sb.from('ejercicios').insert(c).select().single());
       },
-      borrarEjercicio: async function (id) { ok(await sb.from('ejercicios').delete().eq('id', id)); }
+      borrarEjercicio: async function (id) { ok(await sb.from('ejercicios').delete().eq('id', id)); },
+      // Página de inicio editable
+      pagina: async function () { return ok(await sb.from('pagina').select('contenido, actualizado').eq('id', 1).maybeSingle()); },
+      guardarPagina: async function (c) {
+        return ok(await sb.from('pagina').update({ contenido: c, actualizado: new Date().toISOString() }).eq('id', 1).select('actualizado').single());
+      },
+      subirFoto: async function (blob, nombre) {
+        ok(await sb.storage.from('fotos').upload(nombre, blob, { contentType: blob.type || 'image/jpeg', cacheControl: '31536000', upsert: false }));
+        return sb.storage.from('fotos').getPublicUrl(nombre).data.publicUrl;
+      }
     };
   }
 
@@ -188,7 +197,15 @@
         return res(null);
       },
       guardarEjercicio: function (e) { return guardar('ejercicios', e); },
-      borrarEjercicio: function (id) { D.ejercicios = D.ejercicios.filter(function (e) { return e.id !== id; }); return res(null); }
+      borrarEjercicio: function (id) { D.ejercicios = D.ejercicios.filter(function (e) { return e.id !== id; }); return res(null); },
+      pagina: function () {
+        if (D.pagina) return res(D.pagina);
+        return fetch('../contenido.json').then(function (r) { return r.json(); }).then(function (c) {
+          D.pagina = { contenido: c, actualizado: new Date().toISOString() }; return copia(D.pagina);
+        });
+      },
+      guardarPagina: function (c) { D.pagina = { contenido: copia(c), actualizado: new Date().toISOString() }; return res(D.pagina); },
+      subirFoto: function (blob) { return new Promise(function (r) { setTimeout(function () { r(URL.createObjectURL(blob)); }, 400); }); }
     };
   }
 
@@ -202,7 +219,7 @@
     alumno: null,          // perfil cuya rutina se muestra (el propio, o el que el profe previsualiza)
     previa: false,         // true si el profe está viendo "como alumno"
     rutina: [], regs: [], diaSel: null, abierto: null, verVideo: null,
-    profe: { alumnos: [], filtro: 'todos', busqueda: '', sel: null, rutina: [], regs: [], editEj: null, editDia: null, nuevoDia: false }
+    profe: { vista: 'alumnos', alumnos: [], filtro: 'todos', busqueda: '', sel: null, rutina: [], regs: [], editEj: null, editDia: null, nuevoDia: false }
   };
 
   var cabecera = document.getElementById('cabecera');
@@ -304,7 +321,8 @@
   var planesCache = null, vigilar = null;
   function cargarPlanes() {
     if (planesCache) return Promise.resolve(planesCache);
-    return fetch('../contenido.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; })
+    return api.pagina().then(function (p) { return p && p.contenido; }).catch(function () { return null; })
+      .then(function (c) { return c || fetch('../contenido.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }); })
       .then(function (d) {
         planesCache = d && Array.isArray(d.planes) ? d.planes : [];
         if (d && d.contacto && d.contacto.whatsapp) CFG.whatsapp = d.contacto.whatsapp;
@@ -544,8 +562,17 @@
   // =====================================================================
   //  Panel del profe
   // =====================================================================
+  function cabeceraPanel(activa) {
+    return '<div class="saludo"><p class="suave peq" style="margin:0">Panel del profe</p>' +
+      '<h1 class="display">' + (activa === 'pagina' ? 'Mi página' : 'Alumnos') + '</h1></div>' +
+      '<div class="segmento" role="tablist" aria-label="Secciones del panel">' +
+      '<button type="button" role="tab" data-vista="alumnos" aria-selected="' + (activa === 'alumnos') + '">Alumnos</button>' +
+      '<button type="button" role="tab" data-vista="pagina" aria-selected="' + (activa === 'pagina') + '">Mi página</button></div>';
+  }
+
   async function abrirPanel() {
     S.previa = false;
+    if (S.profe.vista === 'pagina') return abrirPagina();
     document.getElementById('btn-cambiar-vista').classList.add('oculto');
     S.profe.alumnos = await api.alumnos();
     if (S.profe.sel) {
@@ -562,7 +589,7 @@
     var cuenta = { todos: lista.length, pendiente: 0, activo: 0, vencido: 0 };
     lista.forEach(function (a) { cuenta[estadoDe(a)]++; });
     var filtros = [['todos', 'Todos'], ['pendiente', 'Pendientes'], ['activo', 'Activos'], ['vencido', 'Vencidos']];
-    app.innerHTML = '<div class="saludo"><p class="suave peq" style="margin:0">Panel del profe</p><h1 class="display">Alumnos</h1></div>' +
+    app.innerHTML = cabeceraPanel('alumnos') +
       '<div class="filtros" role="group" aria-label="Filtrar alumnos" style="margin-top:14px">' + filtros.map(function (f) {
         return '<button class="chip" type="button" data-filtro="' + f[0] + '" aria-pressed="' + (P.filtro === f[0]) + '">' + f[1] + '<small>' + cuenta[f[0]] + '</small></button>';
       }).join('') + '</div>' +
@@ -721,11 +748,11 @@
   }
 
   // Borrar pide un segundo toque (sin ventanas emergentes, funciona en todos los teléfonos)
-  function confirmar(btn) {
+  function confirmar(btn, texto) {
     if (btn.dataset.seguro) return true;
     btn.dataset.seguro = '1';
     btn.style.background = 'var(--error)'; btn.style.color = 'var(--fondo)';
-    aviso('Toca de nuevo para borrar');
+    aviso(texto || 'Toca de nuevo para borrar');
     setTimeout(function () { if (btn.isConnected) { delete btn.dataset.seguro; btn.style.background = ''; btn.style.color = ''; } }, 3000);
     return false;
   }
@@ -768,6 +795,189 @@
     }
   }
 
+
+  // =====================================================================
+  //  Panel del profe: editar la página de inicio
+  // =====================================================================
+  var BASE = '../';   // las fotos antiguas están en la raíz del sitio
+  function urlFoto(p) { return !p ? '' : /^(https?:|blob:|data:)/.test(p) ? p : BASE + String(p).replace(/^\//, ''); }
+
+  var SECCIONES = [
+    { id: 'portada', titulo: 'Portada', campos: [
+      { r: 'portada.etiqueta', t: 'str', l: 'Texto pequeño sobre el título' },
+      { r: 'portada.titulo', t: 'str', l: 'Título principal' },
+      { r: 'portada.descripcion', t: 'txt', l: 'Descripción' },
+      { r: 'portada.boton', t: 'str', l: 'Texto del botón' },
+      { r: 'portada.fotos', t: 'lista', l: 'Fotos del carrusel (van cambiando solas)', item: 'Foto', nuevo: { foto: '', texto: '' }, campos: [
+        { k: 'foto', t: 'img', l: 'Foto' }, { k: 'texto', t: 'str', l: 'Texto sobre la foto (opcional)' }] },
+      { r: 'portada.foto_lateral', t: 'img', l: 'Foto pequeña al lado del carrusel' },
+      { r: 'portada.texto_lateral', t: 'str', l: 'Texto de la foto pequeña' }] },
+    { id: 'sobre', titulo: 'Sobre mí', campos: [
+      { r: 'sobre_mi.etiqueta', t: 'str', l: 'Texto pequeño sobre el título' },
+      { r: 'sobre_mi.titulo', t: 'str', l: 'Título' },
+      { r: 'sobre_mi.texto', t: 'txt', l: 'Biografía', filas: 7 },
+      { r: 'sobre_mi.frase', t: 'str', l: 'Frase destacada' },
+      { r: 'sobre_mi.fotos', t: 'lista', l: 'Fotos (van cambiando solas)', item: 'Foto', nuevo: { foto: '', texto: '', credito: '' }, campos: [
+        { k: 'foto', t: 'img', l: 'Foto' }, { k: 'texto', t: 'str', l: 'Texto sobre la foto (opcional)' }, { k: 'credito', t: 'str', l: 'Crédito del fotógrafo (opcional)' }] },
+      { r: 'sobre_mi.logros', t: 'lista', l: 'Logros', item: 'Logro', nuevo: { titulo: '', detalle: '' }, campos: [
+        { k: 'titulo', t: 'str', l: 'Logro', ph: 'Mister Arica 2024' }, { k: 'detalle', t: 'str', l: 'Detalle', ph: '1er lugar overall' }] }] },
+    { id: 'planes', titulo: 'Planes y precios', campos: [
+      { r: 'planes_titulo', t: 'str', l: 'Título de la sección' },
+      { r: 'planes_subtitulo', t: 'str', l: 'Subtítulo' },
+      { r: 'planes', t: 'lista', l: 'Planes', item: 'Plan', nuevo: { nombre: '', foto: '', descripcion: '', precios: [{ detalle: '', precio: '' }] }, campos: [
+        { k: 'nombre', t: 'str', l: 'Nombre del plan' },
+        { k: 'foto', t: 'img', l: 'Foto del plan' },
+        { k: 'descripcion', t: 'txt', l: 'Descripción' },
+        { k: 'precios', t: 'lista', l: 'Precios', item: 'Precio', nuevo: { detalle: '', precio: '' }, compacta: true, campos: [
+          { k: 'detalle', t: 'str', l: 'Detalle', ph: 'Sesión única' }, { k: 'precio', t: 'str', l: 'Precio', ph: '$10.000' }] }] }] },
+    { id: 'pasos', titulo: 'Cómo partir (pasos)', campos: [
+      { r: 'pasos', t: 'lista', l: 'Pasos', item: 'Paso', nuevo: { titulo: '', texto: '' }, campos: [
+        { k: 'titulo', t: 'str', l: 'Título del paso' }, { k: 'texto', t: 'str', l: 'Texto' }] }] },
+    { id: 'contacto', titulo: 'Contacto', campos: [
+      { r: 'contacto.titulo', t: 'str', l: 'Título' },
+      { r: 'contacto.gimnasio', t: 'str', l: 'Nombre del gimnasio' },
+      { r: 'contacto.direccion', t: 'str', l: 'Dirección' },
+      { r: 'contacto.whatsapp', t: 'tel', l: 'WhatsApp (con 569 adelante, sin + ni espacios)', ph: '56912345678' },
+      { r: 'contacto.instagram', t: 'str', l: 'Usuario de Instagram (sin @)' }] }
+  ];
+  // Registro de listas por patrón de ruta (planes.*.precios) para saber qué agregar
+  var LISTAS = {};
+  (function registrar(campos, base) {
+    campos.forEach(function (c) {
+      var r = c.r || (base + '.*.' + c.k);
+      if (c.t === 'lista') { LISTAS[r] = c; registrar(c.campos, r); }
+    });
+  })([].concat.apply([], SECCIONES.map(function (x) { return x.campos; })), '');
+  function patron(ruta) { return ruta.split('.').map(function (p) { return /^\d+$/.test(p) ? '*' : p; }).join('.'); }
+
+  function leer(obj, ruta) { return ruta.split('.').reduce(function (o, k) { return o == null ? undefined : o[k]; }, obj); }
+  function escribir(obj, ruta, v) {
+    var ps = ruta.split('.'), o = obj;
+    for (var i = 0; i < ps.length - 1; i++) {
+      if (o[ps[i]] == null) o[ps[i]] = /^\d+$/.test(ps[i + 1]) ? [] : {};
+      o = o[ps[i]];
+    }
+    o[ps[ps.length - 1]] = v;
+  }
+
+  var PG = { datos: null, original: '', abiertas: { portada: true }, subiendo: 0 };
+  function hayCambios() { return PG.datos && JSON.stringify(PG.datos) !== PG.original; }
+  window.addEventListener('beforeunload', function (e) { if (hayCambios()) { e.preventDefault(); e.returnValue = ''; } });
+
+  async function abrirPagina() {
+    S.profe.vista = 'pagina';
+    if (!PG.datos) {
+      app.innerHTML = cabeceraPanel('pagina') + '<p class="suave" style="margin-top:20px">Cargando tu página…</p>';
+      try {
+        var p = await api.pagina();
+        var c = p && p.contenido;
+        if (!c) c = await fetch('../contenido.json', { cache: 'no-cache' }).then(function (r) { return r.json(); });
+        PG.datos = c; PG.original = JSON.stringify(c);
+      } catch (e) {
+        app.innerHTML = cabeceraPanel('pagina') + '<p class="msg error" style="margin-top:20px">' + esc(errorTxt(e)) + '</p>';
+        return;
+      }
+    }
+    renderPagina();
+  }
+
+  function campoHtml(c, ruta) {
+    var v = leer(PG.datos, ruta);
+    var id = 'pg-' + ruta.replace(/\./g, '-');
+    if (c.t === 'lista') return listaHtml(c, ruta, v || []);
+    if (c.t === 'img') {
+      return '<div class="campo"><span class="lab">' + esc(c.l) + '</span><div class="foto-ed">' +
+        (v ? '<img src="' + esc(urlFoto(v)) + '" alt="">' : '<div class="foto-vacia">Sin foto</div>') +
+        '<div class="foto-acc"><label class="boton boton-borde boton-chico">' + (v ? 'Cambiar foto' : 'Subir foto') +
+        '<input type="file" accept="image/*" class="oculto" data-foto="' + esc(ruta) + '"></label>' +
+        (v ? '<button class="boton-texto boton-peligro" type="button" data-quitar-foto="' + esc(ruta) + '">Quitar</button>' : '') +
+        '</div></div></div>';
+    }
+    var attrs = ' id="' + id + '" data-ruta="' + esc(ruta) + '"' + (c.ph ? ' placeholder="' + esc(c.ph) + '"' : '');
+    var control = c.t === 'txt' ?
+      '<textarea' + attrs + ' rows="' + (c.filas || 4) + '">' + esc(v || '') + '</textarea>' :
+      '<input' + attrs + (c.t === 'tel' ? ' inputmode="numeric"' : '') + ' value="' + esc(v || '') + '">';
+    return '<div class="campo"><label for="' + id + '">' + esc(c.l) + '</label>' + control + '</div>';
+  }
+
+  function listaHtml(c, ruta, items) {
+    var h = '<div class="lista-ed' + (c.compacta ? ' compacta' : '') + '"><p class="lista-tit">' + esc(c.l) + '</p>';
+    items.forEach(function (it, i) {
+      var r = ruta + '.' + i;
+      h += '<div class="item-ed"><div class="item-cab"><strong>' + esc(c.item) + ' ' + (i + 1) + '</strong>' +
+        '<button class="icono" type="button" data-lista-mover="-1" data-ruta="' + esc(ruta) + '" data-i="' + i + '" aria-label="Subir"' + (i === 0 ? ' disabled' : '') + '>' + ic('arriba') + '</button>' +
+        '<button class="icono" type="button" data-lista-mover="1" data-ruta="' + esc(ruta) + '" data-i="' + i + '" aria-label="Bajar"' + (i === items.length - 1 ? ' disabled' : '') + '>' + ic('abajo') + '</button>' +
+        '<button class="icono boton-peligro" type="button" data-lista-borrar="' + esc(ruta) + '" data-i="' + i + '" aria-label="Borrar ' + esc(c.item.toLowerCase()) + ' ' + (i + 1) + '">' + ic('borrar') + '</button></div>' +
+        '<div class="' + (c.compacta ? 'fila' : '') + '">' + c.campos.map(function (sub) { return campoHtml(sub, r + '.' + sub.k); }).join('') + '</div></div>';
+    });
+    return h + '<button class="boton-texto" type="button" data-lista-agregar="' + esc(ruta) + '" style="color:var(--acento);padding-left:0">+ Agregar ' + esc(c.item.toLowerCase()) + '</button></div>';
+  }
+
+  function renderPagina() {
+    var y = window.scrollY;
+    var h = cabeceraPanel('pagina') +
+      '<p class="suave" style="margin:14px 0 4px">Cambia textos, precios y fotos de tu página. Se publican al tocar <strong>Guardar cambios</strong>.</p>' +
+      '<p style="margin:0 0 16px"><a href="../" target="_blank" rel="noopener">Ver mi página</a></p>';
+    SECCIONES.forEach(function (sec) {
+      h += '<details class="sec-ed" data-sec="' + sec.id + '"' + (PG.abiertas[sec.id] ? ' open' : '') + '><summary>' + esc(sec.titulo) +
+        '<span class="ej-flecha">' + ic('abajo') + '</span></summary><div class="sec-cuerpo">' +
+        sec.campos.map(function (c) { return campoHtml(c, c.r); }).join('') + '</div></details>';
+    });
+    h += '<div id="barra-guardar" class="timer' + (hayCambios() ? '' : ' oculto') + '"><div class="timer-in">' +
+      '<span style="flex:1;font-weight:700">' + (PG.subiendo ? 'Subiendo foto…' : 'Cambios sin guardar') + '</span>' +
+      '<button class="boton boton-borde boton-chico" type="button" data-accion="descartar-pagina">Descartar</button>' +
+      '<button class="boton boton-chico" type="button" data-accion="guardar-pagina"' + (PG.subiendo ? ' disabled' : '') + '>Guardar cambios</button></div></div>';
+    app.innerHTML = h;
+    window.scrollTo(0, y);
+  }
+
+  function marcarCambios() {
+    var b = document.getElementById('barra-guardar');
+    if (!b) return;
+    b.classList.toggle('oculto', !hayCambios() && !PG.subiendo);
+    b.querySelector('span').textContent = PG.subiendo ? 'Subiendo foto…' : 'Cambios sin guardar';
+    b.querySelector('[data-accion="guardar-pagina"]').disabled = !!PG.subiendo;
+  }
+
+  // Achica la foto en el teléfono antes de subirla (máx. 1600 px, JPG)
+  function achicarFoto(file) {
+    return new Promise(function (ok, mal) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var max = 1600, w = img.naturalWidth, h = img.naturalHeight, f = Math.min(1, max / Math.max(w, h));
+        var cv = document.createElement('canvas'); cv.width = Math.round(w * f); cv.height = Math.round(h * f);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        cv.toBlob(function (b) { b ? ok(b) : mal(new Error('No se pudo preparar la foto.')); }, 'image/jpeg', 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('Ese archivo no parece una foto. Usa JPG o PNG.')); };
+      img.src = url;
+    });
+  }
+
+  async function subirFotoCampo(input) {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    var ruta = input.dataset.foto;
+    var caja = input.closest('.foto-ed');
+    PG.subiendo++; marcarCambios();
+    caja.classList.add('subiendo');
+    try {
+      var blob = await achicarFoto(file);
+      var nombre = 'pagina/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+      var url = await api.subirFoto(blob, nombre);
+      escribir(PG.datos, ruta, url);
+      PG.subiendo--;
+      renderPagina();
+      aviso('Foto lista. Toca Guardar cambios para publicarla.');
+    } catch (e) {
+      PG.subiendo--;
+      caja.classList.remove('subiendo');
+      marcarCambios();
+      aviso(errorTxt(e));
+    }
+  }
+
   // =====================================================================
   //  Eventos
   // =====================================================================
@@ -793,7 +1003,58 @@
     }
     if (d.check) { var art = t.closest('[data-ej]'); return guardarSerie(+art.dataset.ej, +d.check, false); }
 
-    // profe
+    // profe: pestañas
+    if (d.vista) {
+      if (d.vista === P.vista && !P.sel) return;
+      if (P.vista === 'pagina' && hayCambios() && !confirmar(t, 'Tienes cambios sin guardar. Toca de nuevo para salir igual')) return;
+      if (P.vista === 'pagina' && hayCambios()) { PG.datos = JSON.parse(PG.original); }
+      P.vista = d.vista; P.sel = null; window.scrollTo(0, 0);
+      return d.vista === 'pagina' ? abrirPagina() : abrirPanel();
+    }
+    // profe: editor de la página
+    if (d.listaAgregar) {
+      var def = LISTAS[patron(d.listaAgregar)];
+      var arr = leer(PG.datos, d.listaAgregar);
+      if (!Array.isArray(arr)) { arr = []; escribir(PG.datos, d.listaAgregar, arr); }
+      arr.push(JSON.parse(JSON.stringify(def.nuevo)));
+      renderPagina(); marcarCambios();
+      return;
+    }
+    if (d.listaMover) {
+      var lm = leer(PG.datos, d.ruta), i = +d.i, j = i + (+d.listaMover);
+      if (j < 0 || j >= lm.length) return;
+      lm.splice(j, 0, lm.splice(i, 1)[0]);
+      renderPagina(); marcarCambios();
+      return;
+    }
+    if (d.listaBorrar) {
+      if (!confirmar(t)) return;
+      leer(PG.datos, d.listaBorrar).splice(+d.i, 1);
+      renderPagina(); marcarCambios();
+      return;
+    }
+    if (d.quitarFoto) { escribir(PG.datos, d.quitarFoto, ''); renderPagina(); marcarCambios(); return; }
+    if (d.accion === 'descartar-pagina') {
+      if (!confirmar(t, 'Toca de nuevo para descartar los cambios')) return;
+      PG.datos = JSON.parse(PG.original); renderPagina(); return;
+    }
+    if (d.accion === 'guardar-pagina') {
+      t.disabled = true; t.textContent = 'Guardando…';
+      try {
+        await api.guardarPagina(PG.datos);
+        PG.original = JSON.stringify(PG.datos);
+        planesCache = null;
+        if (PG.datos.contacto && PG.datos.contacto.whatsapp) CFG.whatsapp = PG.datos.contacto.whatsapp;
+        marcarCambios();
+        aviso('¡Listo! Tu página ya está actualizada');
+      } catch (e) {
+        t.disabled = false; t.textContent = 'Guardar cambios';
+        aviso(errorTxt(e));
+      }
+      return;
+    }
+
+    // profe: alumnos
     if (d.filtro) { P.filtro = d.filtro; return renderPanel(); }
     if (d.alumno) {
       P.sel = P.alumnos.find(function (a) { return a.id === d.alumno; });
@@ -852,6 +1113,7 @@
   });
 
   app.addEventListener('change', function (ev) {
+    if (ev.target.dataset && ev.target.dataset.foto) { subirFotoCampo(ev.target); return; }
     if (ev.target.id === 'e-formato') {
       var v = app.querySelector('#e-video-prev .video');
       if (v) v.classList.toggle('h', ev.target.value === 'horizontal');
@@ -859,6 +1121,7 @@
   });
 
   app.addEventListener('input', function (ev) {
+    if (ev.target.dataset && ev.target.dataset.ruta) { escribir(PG.datos, ev.target.dataset.ruta, ev.target.value); marcarCambios(); return; }
     if (ev.target.id === 'buscar') { S.profe.busqueda = ev.target.value; pintarLista(); }
     if (ev.target.id === 'e-video') {
       document.getElementById('e-video-error').classList.add('oculto');
@@ -909,7 +1172,13 @@
     }
   });
 
+  app.addEventListener('toggle', function (ev) {
+    if (ev.target.matches && ev.target.matches('details[data-sec]')) PG.abiertas[ev.target.dataset.sec] = ev.target.open;
+  }, true);
+
   document.getElementById('btn-salir').addEventListener('click', async function () {
+    if (hayCambios() && !confirmar(this, 'Tienes cambios sin guardar. Toca de nuevo para salir igual')) return;
+    PG.datos = null; S.profe.vista = 'alumnos';
     cerrarTimer(); dejarDeVigilar();
     await api.salir();
     S.perfil = null; S.alumno = null; S.previa = false; S.profe.sel = null; S.diaSel = null;

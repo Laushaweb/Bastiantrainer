@@ -368,6 +368,7 @@
   <div class="contenedor">© 2026 Bastian Ortubia Domínguez · Personal Trainer</div>
 </footer>
 
+<script src="alumnos/config.js"></script>
 <script>
   // ===== CONTENIDO EDITABLE =====
   // La página lee los textos, fotos y precios desde contenido.json.
@@ -496,12 +497,25 @@
       els.forEach(function(e){io.observe(e)});
     }
 
-    fetch('contenido.json',{cache:'no-store'})
-      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+    // 1) Lo que el profe editó en su panel (Supabase). 2) Si no responde, contenido.json de respaldo.
+    function desdePanel(){
+      var C=window.BT_CONFIG||{};
+      if(!C.supabaseUrl||!window.fetch) return Promise.reject(new Error('sin panel'));
+      var ctl=window.AbortController?new AbortController():null;
+      var t=setTimeout(function(){ if(ctl) ctl.abort(); },4000);
+      return fetch(C.supabaseUrl+'/rest/v1/pagina?id=eq.1&select=contenido',{headers:{apikey:C.supabaseKey},cache:'no-store',signal:ctl?ctl.signal:undefined})
+        .then(function(r){ clearTimeout(t); if(!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function(f){ if(!f[0]||!f[0].contenido) throw new Error('vacío'); return f[0].contenido; });
+    }
+    function desdeArchivo(){
+      return fetch('contenido.json',{cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); });
+    }
+    desdePanel()
+      .catch(function(e){ console.warn('Se usa contenido.json', e); return desdeArchivo(); })
       .then(function(c){ try{ aplicar(c); }catch(e){ console.error('Error al aplicar contenido', e); } })
-      .catch(function(e){ console.warn('No se pudo cargar contenido.json, se usa el contenido de respaldo', e); })
+      .catch(function(e){ console.warn('No se pudo cargar el contenido, se usa el de respaldo', e); })
       .then(function(){ carruseles(); animar(); });
-    setTimeout(function(){ carruseles(); animar(); },1500); // por si el archivo tarda en cargar
+    setTimeout(function(){ carruseles(); animar(); },7000); // por si todo tarda demasiado
   })();
 </script>
 </body>

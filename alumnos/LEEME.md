@@ -44,7 +44,14 @@ where email = 'correo-del-profe@gmail.com';
 
 **Vencimiento:** cuando pasa la fecha, el alumno deja de ver la rutina y le aparece un botón para escribirle al profe.
 
-## 4. Videos en Google Drive
+## 4. Editar la página de inicio
+
+En el panel del profe, la pestaña **Mi página** permite cambiar textos, precios, planes, pasos, contacto y fotos (se suben desde el teléfono). Los cambios se publican al tocar **Guardar cambios**.
+
+- El contenido se guarda en Supabase (tabla `pagina`) y las fotos nuevas en el bucket `fotos`.
+- `contenido.json` queda solo como **respaldo**: la página lo usa si Supabase no responde. Ya no se edita con Pages CMS (lo que se cambie ahí no se verá).
+
+## 5. Videos en Google Drive
 
 1. En el Drive del profe, crea una carpeta **Videos rutinas**.
 2. Compártela: **Compartir → Acceso general → "Cualquier persona con el enlace" (Lector)**. Así todos los videos de adentro quedan visibles.
@@ -57,7 +64,7 @@ Consejos:
 - El Drive gratis trae 15 GB, compartidos con Gmail. Alcanza para cientos de clips cortos.
 - También funcionan links de YouTube (subidos como "No listado").
 
-## 5. Mantenimiento
+## 6. Mantenimiento
 
 - **Si nadie entra en 7 días** (por ejemplo, en vacaciones), Supabase pausa el proyecto gratis. Los datos no se pierden: entra a supabase.com y presiona **Restore project**.
 - **Alumno que olvidó su clave:** en Supabase → SQL Editor:

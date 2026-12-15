@@ -144,6 +144,33 @@ drop policy if exists registros_borrar on public.registros;
 create policy registros_borrar on public.registros for delete to authenticated
   using ((alumno_id = auth.uid() and public.plan_activo()) or public.es_admin());
 
+-- ---------- Página de inicio editable desde el panel ----------
+create table if not exists public.pagina (
+  id          int primary key default 1 check (id = 1),
+  contenido   jsonb not null,
+  actualizado timestamptz not null default now()
+);
+alter table public.pagina enable row level security;
+revoke all on public.pagina from anon, authenticated;
+grant select on public.pagina to anon, authenticated;
+grant update on public.pagina to authenticated;
+drop policy if exists pagina_ver on public.pagina;
+create policy pagina_ver on public.pagina for select to anon, authenticated using (true);
+drop policy if exists pagina_editar on public.pagina;
+create policy pagina_editar on public.pagina for update to authenticated
+  using (public.es_admin()) with check (public.es_admin());
+-- (la primera fila se carga con el contenido de contenido.json)
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('fotos', 'fotos', true, 5242880, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do nothing;
+drop policy if exists fotos_subir on storage.objects;
+create policy fotos_subir on storage.objects for insert to authenticated
+  with check (bucket_id = 'fotos' and public.es_admin());
+drop policy if exists fotos_borrar on storage.objects;
+create policy fotos_borrar on storage.objects for delete to authenticated
+  using (bucket_id = 'fotos' and public.es_admin());
+
 -- =====================================================================
 --  DESPUÉS de que el profe cree su cuenta en bastiantrainer.cl/alumnos,
 --  corre esto UNA vez (cambia el correo) para dejarlo como administrador:

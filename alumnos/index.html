@@ -142,6 +142,31 @@
   .registros-dia{margin-bottom:14px}
   .registros-dia h4{margin:0 0 6px;font-size:15px}
   .registros-dia p{margin:0 0 4px;font-size:14px}
+
+  /* Pestañas del panel */
+  .segmento{display:grid;grid-template-columns:1fr 1fr;margin:14px 0 16px;border:1px solid var(--borde);background:var(--tarjeta)}
+  .segmento button{min-height:46px;border:0;background:none;font-weight:700;color:var(--texto-suave);cursor:pointer}
+  .segmento button[aria-selected="true"]{background:var(--acento);color:var(--fondo)}
+
+  /* Editor de la página */
+  .sec-ed{background:var(--tarjeta);border:1px solid var(--borde);margin-bottom:10px}
+  .sec-ed summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;padding:0 16px;cursor:pointer;font-family:'Anton',sans-serif;font-style:italic;text-transform:uppercase;font-size:21px}
+  .sec-ed summary::-webkit-details-marker{display:none}
+  .sec-ed[open] summary .ej-flecha{transform:rotate(180deg)}
+  .sec-cuerpo{padding:16px;border-top:1px solid var(--borde)}
+  .lab{display:block;font-size:14px;font-weight:600;color:var(--texto-suave);margin-bottom:6px}
+  .lista-ed{margin:4px 0 16px}
+  .lista-tit{font-size:14px;font-weight:600;color:var(--texto-suave);margin:0 0 8px}
+  .item-ed{border:1px solid var(--borde);background:var(--fondo-2);padding:4px 12px 2px;margin-bottom:10px}
+  .item-cab{display:flex;align-items:center;gap:4px;min-height:44px;margin-bottom:4px}
+  .item-cab strong{flex:1;font-size:15px}
+  .lista-ed.compacta .item-ed{background:var(--tarjeta)}
+  .foto-ed{display:flex;gap:12px;align-items:center}
+  .foto-ed img,.foto-vacia{width:96px;height:96px;flex:none;object-fit:cover;background:var(--fondo-2);border:1px solid var(--borde)}
+  .foto-vacia{display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--texto-suave)}
+  .foto-acc{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+  .foto-ed.subiendo{opacity:.5;pointer-events:none}
+  .foto-ed.subiendo .foto-acc::after{content:"Subiendo…";font-size:14px;color:var(--acento)}
   .aviso{position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:40;background:var(--texto);color:var(--fondo);padding:10px 16px;font-weight:700;font-size:14px;max-width:90vw}
   .demo{background:var(--alerta);color:#2a1a00;text-align:center;font-size:13px;font-weight:700;padding:6px 12px}
   svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
