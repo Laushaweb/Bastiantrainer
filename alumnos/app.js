@@ -151,6 +151,11 @@
         return r;
       },
       borrarBiblioteca: async function (id) { ok(await sb.from('biblioteca').delete().eq('id', id)); },
+      grupos: async function () { return ok(await sb.from('grupos').select('*').order('orden').order('nombre')); },
+      crearGrupo: async function (nombre, orden) { return ok(await sb.from('grupos').insert({ nombre: nombre, orden: orden }).select().single()); },
+      ordenGrupo: async function (id, orden) { ok(await sb.from('grupos').update({ orden: orden }).eq('id', id)); },
+      renombrarGrupo: async function (viejo, nuevo) { ok(await sb.rpc('renombrar_grupo', { viejo: viejo, nuevo: nuevo })); },
+      borrarGrupo: async function (id) { ok(await sb.from('grupos').delete().eq('id', id)); },
       subirFoto: async function (blob, nombre) {
         ok(await sb.storage.from('fotos').upload(nombre, blob, { contentType: blob.type || 'image/jpeg', cacheControl: '31536000', upsert: false }));
         return sb.storage.from('fotos').getPublicUrl(nombre).data.publicUrl;
@@ -252,6 +257,22 @@
         D.ejercicios.forEach(function (e) { if (e.biblioteca_id === id) e.biblioteca_id = null; });
         return res(null);
       },
+      grupos: function () {
+        if (!D.grupos) D.grupos = GRUPOS.map(function (n, i) { return { id: 900 + i, nombre: n, orden: i }; });
+        return res(D.grupos.slice().sort(function (a, b) { return a.orden - b.orden; }));
+      },
+      crearGrupo: function (nombre, orden) { return guardar('grupos', { nombre: nombre, orden: orden }); },
+      ordenGrupo: function (id, orden) { return guardar('grupos', { id: id, orden: orden }); },
+      renombrarGrupo: function (viejo, nuevo) {
+        nuevo = nuevo.trim();
+        var ex = D.grupos.find(function (g) { return g.nombre.toLowerCase() === nuevo.toLowerCase() && g.nombre !== viejo; });
+        var destino = ex ? ex.nombre : nuevo;
+        D.biblioteca.forEach(function (b) { if (b.grupo === viejo) b.grupo = destino; });
+        if (ex) D.grupos = D.grupos.filter(function (g) { return g.nombre !== viejo; });
+        else D.grupos.forEach(function (g) { if (g.nombre === viejo) g.nombre = nuevo; });
+        return res(null);
+      },
+      borrarGrupo: function (id) { D.grupos = D.grupos.filter(function (g) { return g.id !== id; }); return res(null); },
       subirFoto: function (blob) { return new Promise(function (r) { setTimeout(function () { r(URL.createObjectURL(blob)); }, 400); }); }
     };
   }
@@ -870,9 +891,14 @@
   // =====================================================================
   //  Panel del profe: biblioteca de ejercicios
   // =====================================================================
-  var BIB = { items: null, edit: null, f: { bib: { q: '', nivel: '', grupo: '' }, pk: { q: '', nivel: '', grupo: '' } } };
+  var BIB = { items: null, grupos: [], editGrupo: null, gruposAbierto: false, edit: null, f: { bib: { q: '', nivel: '', grupo: '' }, pk: { q: '', nivel: '', grupo: '' } } };
   async function cargarBib(forzar) {
-    if (!BIB.items || forzar) BIB.items = await api.biblioteca();
+    if (!BIB.items || forzar) {
+      var r = await Promise.all([api.biblioteca(), api.grupos().catch(function () { return null; })]);
+      BIB.items = r[0];
+      if (r[1] && r[1].length) { BIB.grupos = r[1]; GRUPOS = r[1].map(function (g) { return g.nombre; }); }
+      ['bib', 'pk'].forEach(function (k) { if (BIB.f[k].grupo && GRUPOS.indexOf(BIB.f[k].grupo) < 0) BIB.f[k].grupo = ''; });
+    }
     return BIB.items;
   }
 
@@ -938,16 +964,55 @@
     renderBiblioteca();
     try { await cargarBib(true); } catch (e) { aviso(errorTxt(e)); }
     pintarBib('bib');
+    pintarGrupos();
   }
 
   function renderBiblioteca() {
     mostrarCabecera(true);
     app.innerHTML = cabeceraPanel('biblioteca') +
       '<p class="suave" style="margin:0 0 14px">Tus ejercicios guardados una sola vez. Al armar una rutina los "llamas" desde aquí con su video e indicaciones.</p>' +
-      (BIB.edit === 'nuevo' ? formBib(null) : '<button class="boton ancho" type="button" data-accion="bib-nuevo" style="margin-bottom:16px">+ Nuevo ejercicio</button>') +
+      (BIB.edit === 'nuevo' ? formBib(null) : '<button class="boton ancho" type="button" data-accion="bib-nuevo" style="margin-bottom:12px">+ Nuevo ejercicio</button>') +
+      '<details class="sec-ed" id="grupos-ed"' + (BIB.gruposAbierto ? ' open' : '') + ' style="margin-bottom:16px"><summary style="font-size:18px">Editar grupos musculares' +
+      '<span class="ej-flecha">' + ic('abajo') + '</span></summary><div class="sec-cuerpo" id="grupos-cuerpo"></div></details>' +
       filtrosBibHtml('bib') + '<p class="peq suave" id="bib-cuenta" style="margin:0 0 4px"></p>' +
       '<ul class="lista" id="bib-lista"></ul>';
     pintarBib('bib');
+    pintarGrupos();
+  }
+
+  function pintarGrupos() {
+    var cont = document.getElementById('grupos-cuerpo');
+    if (!cont) return;
+    var cuenta = function (n) { return (BIB.items || []).filter(function (b) { return b.grupo === n; }).length; };
+    if (!BIB.grupos.length) { cont.innerHTML = '<p class="suave peq" style="margin:0">Cargando grupos…</p>'; return; }
+    var gs = BIB.grupos;
+    cont.innerHTML = '<p class="peq suave" style="margin:0 0 10px">Para juntar dos grupos (por ejemplo Glúteo dentro de Pierna), toca el lápiz del que sobra y elige "Unir con".</p>' +
+      '<ul class="lista">' + gs.map(function (g, i) {
+        var n = cuenta(g.nombre);
+        if (BIB.editGrupo === g.id) {
+          return '<li><form class="form-ej" data-form-grupo="' + g.id + '" style="padding:12px 0">' +
+            '<div class="campo"><label for="g-nombre">Nombre del grupo</label><input id="g-nombre" required maxlength="40" value="' + esc(g.nombre) + '"></div>' +
+            '<div class="campo"><label for="g-unir">O unirlo con otro grupo</label><select id="g-unir"><option value="">No unir</option>' +
+            gs.filter(function (o) { return o.id !== g.id; }).map(function (o) { return '<option>' + esc(o.nombre) + '</option>'; }).join('') + '</select>' +
+            '<span class="peq suave">Sus ' + n + ' ejercicios pasan a ese grupo y "' + esc(g.nombre) + '" desaparece.</span></div>' +
+            '<div class="acciones"><button class="boton boton-chico" type="submit">Guardar</button><button class="boton boton-borde boton-chico" type="button" data-accion="grupo-cancelar">Cancelar</button>' +
+            (n === 0 ? '<button class="boton-texto boton-peligro" type="button" data-grupo-borrar="' + g.id + '">Borrar</button>' : '') + '</div></form></li>';
+        }
+        return '<li style="display:flex;align-items:center;gap:4px;padding:6px 0">' +
+          '<span class="ej-info"><span class="ej-nombre" style="font-size:15px">' + esc(g.nombre) + '</span><span class="ej-meta">' + n + (n === 1 ? ' ejercicio' : ' ejercicios') + '</span></span>' +
+          '<button class="icono" type="button" data-grupo-mover="-1" data-id="' + g.id + '" aria-label="Subir"' + (i === 0 ? ' disabled' : '') + '>' + ic('arriba') + '</button>' +
+          '<button class="icono" type="button" data-grupo-mover="1" data-id="' + g.id + '" aria-label="Bajar"' + (i === gs.length - 1 ? ' disabled' : '') + '>' + ic('abajo') + '</button>' +
+          '<button class="icono" type="button" data-grupo-editar="' + g.id + '" aria-label="Editar ' + esc(g.nombre) + '">' + ic('editar') + '</button></li>';
+      }).join('') + '</ul>' +
+      '<form data-form-grupo-nuevo="1" style="display:flex;gap:8px;margin-top:12px"><label for="g-nuevo" class="oculto">Nuevo grupo</label>' +
+      '<input id="g-nuevo" maxlength="40" placeholder="Nuevo grupo (ej: Antebrazo)" style="flex:1"><button class="boton boton-borde boton-chico" type="submit" style="min-height:48px">Agregar</button></form>';
+  }
+
+  async function recargarGrupos(txt) {
+    BIB.editGrupo = null;
+    await cargarBib(true);
+    renderBiblioteca();
+    if (txt) aviso(txt);
   }
 
   function formBib(b) {
@@ -1344,6 +1409,22 @@
     if (d.accion === 'bib-nuevo') { BIB.edit = 'nuevo'; renderBiblioteca(); window.scrollTo(0, 0); return document.getElementById('b-nombre').focus(); }
     if (d.accion === 'bib-cancelar') { var era = BIB.edit; BIB.edit = null; return era === 'nuevo' ? renderBiblioteca() : pintarBib('bib'); }
     if (d.bibEditar) { BIB.edit = +d.bibEditar; if (document.querySelector('[data-form-bib="nuevo"]')) renderBiblioteca(); else pintarBib('bib'); var fb = document.getElementById('b-nombre'); if (fb) fb.focus(); return; }
+    // grupos musculares
+    if (d.grupoEditar) { BIB.editGrupo = +d.grupoEditar; pintarGrupos(); var gn = document.getElementById('g-nombre'); if (gn) gn.focus(); return; }
+    if (d.accion === 'grupo-cancelar') { BIB.editGrupo = null; return pintarGrupos(); }
+    if (d.grupoMover) {
+      var lg = BIB.grupos.slice(), ig = lg.findIndex(function (g) { return String(g.id) === d.id; }), jg = ig + (+d.grupoMover);
+      if (ig < 0 || jg < 0 || jg >= lg.length) return;
+      lg.splice(jg, 0, lg.splice(ig, 1)[0]);
+      try { await Promise.all(lg.map(function (g, k) { return g.orden !== k ? api.ordenGrupo(g.id, k) : null; })); await recargarGrupos(); }
+      catch (e) { aviso(errorTxt(e)); }
+      return;
+    }
+    if (d.grupoBorrar) {
+      if (!confirmar(t, 'Toca de nuevo para borrar el grupo')) return;
+      try { await api.borrarGrupo(+d.grupoBorrar); await recargarGrupos('Grupo borrado'); } catch (e) { aviso(errorTxt(e)); }
+      return;
+    }
     if (d.bibBorrar) {
       if (!confirmar(t, 'Toca de nuevo para borrarlo. Las rutinas que lo usan lo conservan')) return;
       try { await api.borrarBiblioteca(+d.bibBorrar); BIB.edit = null; await cargarBib(true); pintarBib('bib'); aviso('Ejercicio borrado de la biblioteca'); }
@@ -1443,6 +1524,29 @@
         notas: document.getElementById('e-notas').value.trim() || null
       }), 'Ejercicio guardado');
     }
+    if (f.dataset.formGrupo) {
+      ev.preventDefault();
+      var g = BIB.grupos.find(function (x) { return String(x.id) === f.dataset.formGrupo; });
+      var unir = document.getElementById('g-unir').value, nuevoN = document.getElementById('g-nombre').value.trim();
+      var destino = unir || nuevoN;
+      if (!destino) return aviso('El nombre no puede quedar vacío.');
+      if (destino === g.nombre) { BIB.editGrupo = null; return pintarGrupos(); }
+      var seUne = unir || BIB.grupos.some(function (x) { return x.id !== g.id && x.nombre.toLowerCase() === destino.toLowerCase(); });
+      var btg = f.querySelector('button[type=submit]');
+      if (seUne && !confirmar(btg, 'Toca de nuevo para unir "' + g.nombre + '" con "' + destino + '"')) return;
+      btg.disabled = true;
+      return api.renombrarGrupo(g.nombre, destino)
+        .then(function () { return recargarGrupos(seUne ? '"' + g.nombre + '" quedó dentro de "' + destino + '"' : 'Grupo renombrado'); })
+        .catch(function (e) { btg.disabled = false; aviso(errorTxt(e)); });
+    }
+    if (f.dataset.formGrupoNuevo) {
+      ev.preventDefault();
+      var gnn = document.getElementById('g-nuevo').value.trim();
+      if (!gnn) return;
+      if (BIB.grupos.some(function (x) { return x.nombre.toLowerCase() === gnn.toLowerCase(); })) return aviso('Ese grupo ya existe.');
+      var maxO = BIB.grupos.reduce(function (m, x) { return Math.max(m, x.orden); }, -1);
+      return api.crearGrupo(gnn, maxO + 1).then(function () { return recargarGrupos('Grupo agregado'); }).catch(function (e) { aviso(errorTxt(e)); });
+    }
     if (f.dataset.formBib) {
       ev.preventDefault();
       var bn = document.getElementById('b-nombre').value.trim(), bs = parseInt(document.getElementById('b-series').value, 10), br = document.getElementById('b-reps').value.trim();
@@ -1484,6 +1588,7 @@
 
   app.addEventListener('toggle', function (ev) {
     if (ev.target.matches && ev.target.matches('details[data-sec]')) PG.abiertas[ev.target.dataset.sec] = ev.target.open;
+    if (ev.target.id === 'grupos-ed') BIB.gruposAbierto = ev.target.open;
   }, true);
 
   document.getElementById('btn-salir').addEventListener('click', async function () {

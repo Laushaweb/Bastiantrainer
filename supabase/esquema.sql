@@ -185,6 +185,39 @@ alter table public.ejercicios add column if not exists biblioteca_id bigint refe
 create index if not exists ejercicios_biblioteca_idx on public.ejercicios (biblioteca_id);
 -- (la biblioteca se cargó con 65 ejercicios básicos)
 
+-- Grupos musculares editables por los coaches
+create table if not exists public.grupos (
+  id     bigint generated always as identity primary key,
+  nombre text not null unique check (btrim(nombre) <> ''),
+  orden  int not null default 0
+);
+alter table public.grupos enable row level security;
+revoke all on public.grupos from anon;
+grant select, insert, update, delete on public.grupos to authenticated;
+drop policy if exists grupos_ver on public.grupos;
+create policy grupos_ver on public.grupos for select to authenticated using (public.es_admin() or public.plan_activo());
+drop policy if exists grupos_admin on public.grupos;
+create policy grupos_admin on public.grupos for all to authenticated using (public.es_admin()) with check (public.es_admin());
+-- renombrar_grupo(viejo, nuevo): renombra, o une con otro grupo si el nombre ya existe
+create or replace function public.renombrar_grupo(viejo text, nuevo text) returns void
+language plpgsql security invoker set search_path = public as $$
+declare existente text;
+begin
+  if not public.es_admin() then raise exception 'Solo los coaches pueden editar grupos'; end if;
+  nuevo := btrim(coalesce(nuevo, ''));
+  if nuevo = '' then raise exception 'El nombre no puede quedar vacío'; end if;
+  select nombre into existente from grupos where lower(nombre) = lower(nuevo) and nombre <> viejo limit 1;
+  if existente is not null then
+    update biblioteca set grupo = existente where grupo = viejo;
+    delete from grupos where nombre = viejo;
+  else
+    update biblioteca set grupo = nuevo where grupo = viejo;
+    update grupos set nombre = nuevo where nombre = viejo;
+  end if;
+end $$;
+revoke execute on function public.renombrar_grupo(text, text) from public, anon;
+grant execute on function public.renombrar_grupo(text, text) to authenticated;
+
 -- ---------- Página de inicio editable desde el panel ----------
 create table if not exists public.pagina (
   id          int primary key default 1 check (id = 1),
