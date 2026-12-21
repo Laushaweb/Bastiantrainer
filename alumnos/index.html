@@ -178,6 +178,12 @@
   .foto-ed.subiendo .foto-acc::after{content:"Subiendo…";font-size:14px;color:var(--acento)}
   .icono-wa{color:#25D366;width:44px;height:44px}
   .boton-wa{background:#25D366;color:#06210f}
+  .sexo-campo{border:0;padding:0;margin:0 0 14px}
+  .sexo-campo legend{font-size:14px;font-weight:600;color:var(--texto-suave);padding:0;margin-bottom:6px}
+  .sexo-opciones{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .sexo-opciones label{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;border:1px solid #2A3A45;background:var(--fondo-2);cursor:pointer;font-weight:600;color:var(--texto)}
+  .sexo-opciones label:has(input:checked){border-color:var(--acento);background:rgba(92,184,255,.12)}
+  .sexo-opciones input{width:20px;min-height:20px;height:20px;accent-color:var(--acento);margin:0}
   .aviso{position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:40;background:var(--texto);color:var(--fondo);padding:10px 16px;font-weight:700;font-size:14px;max-width:90vw}
   .demo{background:var(--alerta);color:#2a1a00;text-align:center;font-size:13px;font-weight:700;padding:6px 12px}
   svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

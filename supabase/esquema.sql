@@ -168,12 +168,14 @@ begin
   return null;
 end $$;
 alter table public.perfiles add column if not exists telefono text check (telefono is null or telefono ~ '^[0-9]{8,15}$');
+alter table public.perfiles add column if not exists sexo text check (sexo in ('hombre','mujer'));
 create or replace function public.nuevo_usuario() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  insert into perfiles (id, email, nombre, telefono)
+  insert into perfiles (id, email, nombre, telefono, sexo)
   values (new.id, new.email, left(coalesce(new.raw_user_meta_data->>'nombre', ''), 80),
-          public.normalizar_telefono(new.raw_user_meta_data->>'telefono'));
+          public.normalizar_telefono(new.raw_user_meta_data->>'telefono'),
+          case when new.raw_user_meta_data->>'sexo' in ('hombre','mujer') then new.raw_user_meta_data->>'sexo' end);
   return new;
 end $$;
 create or replace function public.actualizar_mi_telefono(tel text) returns text

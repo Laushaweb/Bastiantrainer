@@ -117,8 +117,8 @@
     return {
       sesion: async function () { var r = await sb.auth.getSession(); return r.data.session ? r.data.session.user : null; },
       entrar: async function (email, clave) { return ok(await sb.auth.signInWithPassword({ email: email, password: clave })).user; },
-      registrar: async function (nombre, email, clave, telefono) {
-        var d = ok(await sb.auth.signUp({ email: email, password: clave, options: { data: { nombre: nombre, telefono: telefono } } }));
+      registrar: async function (nombre, email, clave, telefono, sexo) {
+        var d = ok(await sb.auth.signUp({ email: email, password: clave, options: { data: { nombre: nombre, telefono: telefono, sexo: sexo } } }));
         return d.session ? d.user : null;
       },
       salir: async function () { await sb.auth.signOut(); },
@@ -182,8 +182,8 @@
     var D = {
       perfiles: [
         { id: 'p1', email: 'profe@demo.cl', nombre: 'Bastian Ortubia', rol: 'admin', activo: true, vence: null },
-        { id: 'a1', email: 'camila@demo.cl', nombre: 'Camila Rojas', rol: 'alumno', activo: true, vence: fechaLocal(en30), telefono: '56911112222' },
-        { id: 'a2', email: 'diego@demo.cl', nombre: 'Diego Flores', rol: 'alumno', activo: false, vence: null, telefono: '56933334444' },
+        { id: 'a1', email: 'camila@demo.cl', nombre: 'Camila Rojas', rol: 'alumno', activo: true, vence: fechaLocal(en30), telefono: '56911112222', sexo: 'mujer' },
+        { id: 'a2', email: 'diego@demo.cl', nombre: 'Diego Flores', rol: 'alumno', activo: false, vence: null, telefono: '56933334444', sexo: 'hombre' },
         { id: 'a3', email: 'javiera@demo.cl', nombre: 'Javiera Soto', rol: 'alumno', activo: true, vence: haceDias(5) }
       ],
       dias: [], ejercicios: [], registros: [],
@@ -336,6 +336,9 @@
         (msg ? '<p class="msg ' + (msg.tipo || '') + '">' + esc(msg.texto) + '</p>' : '') +
         '<form id="form-login" novalidate>' +
         (modo === 'crear' ? '<div class="campo"><label for="f-nombre">Nombre y apellido</label><input id="f-nombre" autocomplete="name" required maxlength="80"></div>' +
+          '<fieldset class="campo sexo-campo"><legend>Sexo</legend><div class="sexo-opciones">' +
+          '<label><input type="radio" name="f-sexo" value="hombre" required> Hombre</label>' +
+          '<label><input type="radio" name="f-sexo" value="mujer"> Mujer</label></div></fieldset>' +
           '<div class="campo"><label for="f-tel">WhatsApp</label><input id="f-tel" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="9 1234 5678">' +
           '<span class="peq suave">Solo lo ve el profe, para coordinar tu plan contigo.</span></div>' : '') +
         '<div class="campo"><label for="f-email">Correo</label><input id="f-email" type="email" autocomplete="email" inputmode="email" required placeholder="nombre@gmail.com"></div>' +
@@ -357,30 +360,34 @@
     var crear = !!document.getElementById('f-nombre');
     var nombre = crear ? document.getElementById('f-nombre').value.trim() : '';
     var telTxt = crear ? document.getElementById('f-tel').value.trim() : '';
+    var sxEl = crear ? document.querySelector('input[name="f-sexo"]:checked') : null;
+    var sexo = sxEl ? sxEl.value : '';
     var tel = crear ? normalizarTel(telTxt) : null;
     var email = document.getElementById('f-email').value.trim();
     var clave = document.getElementById('f-clave').value;
     var modo = crear ? 'crear' : 'entrar';
-    if ((crear && !nombre) || !email || !clave) return renderLogin(modo, { tipo: 'error', texto: 'Completa todos los campos.' });
-    if (!/^\S+@\S+\.\S+$/.test(email)) return renderLogin(modo, { tipo: 'error', texto: 'Ese correo no parece válido.' });
-    if (crear && !tel) return volverLogin(modo, 'Revisa tu WhatsApp: escribe tu número, por ejemplo 9 1234 5678.', nombre, email, telTxt);
-    if (crear && clave.length < 6) return volverLogin(modo, 'La clave debe tener al menos 6 caracteres.', nombre, email, telTxt);
+    if ((crear && !nombre) || !email || !clave) return volverLogin(modo, 'Completa todos los campos.', nombre, email, telTxt, sexo);
+    if (!/^\S+@\S+\.\S+$/.test(email)) return volverLogin(modo, 'Ese correo no parece válido.', nombre, email, telTxt, sexo);
+    if (crear && !sexo) return volverLogin(modo, 'Elige si eres hombre o mujer.', nombre, email, telTxt, sexo);
+    if (crear && !tel) return volverLogin(modo, 'Revisa tu WhatsApp: escribe tu número, por ejemplo 9 1234 5678.', nombre, email, telTxt, sexo);
+    if (crear && clave.length < 6) return volverLogin(modo, 'La clave debe tener al menos 6 caracteres.', nombre, email, telTxt, sexo);
     var btn = ev.target.querySelector('button[type=submit]');
     btn.disabled = true; btn.textContent = 'Un momento…';
     try {
-      var u = crear ? await api.registrar(nombre, email, clave, tel) : await api.entrar(email, clave);
+      var u = crear ? await api.registrar(nombre, email, clave, tel, sexo) : await api.entrar(email, clave);
       if (!u) return renderLogin('entrar', { tipo: 'ok', texto: 'Cuenta creada. Te enviamos un correo para confirmarla; después ingresa aquí.' });
       await iniciar(u);
     } catch (e) {
-      volverLogin(modo, errorTxt(e), nombre, email, telTxt);
+      volverLogin(modo, errorTxt(e), nombre, email, telTxt, sexo);
     }
   });
   // Muestra el error sin borrar lo que la persona ya escribió
-  function volverLogin(modo, texto, nombre, email, tel) {
+  function volverLogin(modo, texto, nombre, email, tel, sexo) {
     renderLogin(modo, { tipo: 'error', texto: texto });
     var em = document.getElementById('f-email'); if (em) em.value = email || '';
     var nm = document.getElementById('f-nombre'); if (nm) nm.value = nombre || '';
     var tl = document.getElementById('f-tel'); if (tl) tl.value = tel || '';
+    var sx = sexo && document.querySelector('input[name="f-sexo"][value="' + sexo + '"]'); if (sx) sx.checked = true;
   }
 
   // =====================================================================
@@ -454,7 +461,7 @@
       'Hola Bastian, me creé una cuenta en la zona de alumnos (' + p.email + ') y quiero empezar a entrenar';
     app.innerHTML =
       '<div class="saludo"><p class="suave peq" style="margin:0">Tu zona de alumno</p>' +
-      '<h1 class="display">' + (vencido ? 'Hola de nuevo, ' : 'Bienvenido, ') + nombre + '</h1></div>' +
+      '<h1 class="display">' + (vencido ? 'Hola de nuevo, ' : (p.sexo === 'mujer' ? 'Bienvenida, ' : 'Bienvenido, ')) + nombre + '</h1></div>' +
       '<div class="tarjeta" style="margin-top:16px;border-left:3px solid ' + (vencido ? 'var(--error)' : 'var(--alerta)') + '">' +
       '<p style="margin:0 0 4px;font-weight:700;font-size:18px">' + (vencido ? 'Tu mensualidad venció el ' + esc(fmtFecha(p.vence)) : 'Aún no tienes una mensualidad activa') + '</p>' +
       '<p class="suave" style="margin:0 0 16px">' + (vencido ?
@@ -793,7 +800,11 @@
       '<div style="display:flex;align-items:center;gap:14px;margin:6px 0 18px">' +
       '<span class="avatar" style="width:52px;height:52px;font-size:18px" aria-hidden="true">' + esc(iniciales(a.nombre)) + '</span>' +
       '<div style="min-width:0;flex:1"><h1 class="display" style="font-size:30px">' + esc(a.nombre || '(sin nombre)') + '</h1>' +
-      '<p class="suave peq" style="margin:2px 0 0;overflow-wrap:anywhere">' + esc(a.email) + (a.telefono ? ' · ' + esc(fmtTel(a.telefono)) : '') + '</p></div>' +
+      '<p class="suave peq" style="margin:2px 0 0;overflow-wrap:anywhere">' + esc(a.email) + (a.telefono ? ' · ' + esc(fmtTel(a.telefono)) : '') + '</p>' +
+      '<label class="peq suave" style="display:inline-flex;align-items:center;gap:6px;margin-top:4px">Sexo ' +
+      '<select id="p-sexo" style="min-height:36px;width:auto;padding:4px 8px"><option value="">Sin indicar</option>' +
+      '<option value="hombre"' + (a.sexo === 'hombre' ? ' selected' : '') + '>Hombre</option>' +
+      '<option value="mujer"' + (a.sexo === 'mujer' ? ' selected' : '') + '>Mujer</option></select></label></div>' +
       '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></div>' +
       (a.telefono ? '<a class="boton ancho boton-wa" href="' + esc(waA(a.telefono, mensajeAlumno(a))) + '" target="_blank" rel="noopener" style="margin-bottom:14px">' + ic('whatsapp') +
         (e === 'pendiente' ? 'Escribirle para ofrecerle un plan' : e === 'vencido' ? 'Escribirle para renovar' : 'Escribirle por WhatsApp') + '</a>' :
@@ -1511,6 +1522,14 @@
 
   app.addEventListener('change', function (ev) {
     if (ev.target.dataset && ev.target.dataset.foto) { subirFotoCampo(ev.target); return; }
+    if (ev.target.id === 'p-sexo') {
+      var Ps = S.profe, nuevoSx = ev.target.value || null;
+      api.actualizarPerfil(Ps.sel.id, { sexo: nuevoSx }).then(function (n) {
+        Object.assign(Ps.sel, n); var k = Ps.alumnos.findIndex(function (x) { return x.id === n.id; }); if (k >= 0) Ps.alumnos[k] = Ps.sel;
+        aviso('Guardado');
+      }).catch(function (e) { aviso(errorTxt(e)); });
+      return;
+    }
     if (ev.target.id === 'bib-grupo' || ev.target.id === 'pk-grupo') { var pg2 = ev.target.id.split('-')[0]; BIB.f[pg2].grupo = ev.target.value; pintarBib(pg2); return; }
     if (ev.target.id === 'b-formato') {
       var vb = app.querySelector('#b-video-prev .video');
