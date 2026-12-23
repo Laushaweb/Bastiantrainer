@@ -103,6 +103,17 @@
   var GRUPOS = ['Pierna', 'Glúteo', 'Pecho', 'Espalda', 'Hombro', 'Bíceps', 'Tríceps', 'Core', 'Cardio', 'Cuerpo completo', 'Otro'];
   function sinTildes(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
   // Un ejercicio vinculado toma nombre, video e indicaciones de la biblioteca (siempre al día)
+  // Ejercicios escritos a mano: si su nombre es igual a uno de la biblioteca (sin importar mayúsculas ni tildes),
+  // se muestra el dibujo de ese ejercicio. No cambia nada guardado.
+  var bibImagenes = null;
+  function normNombre(t) { return (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
+  function imagenPorNombre(dias, bib) {
+    var mapa = {};
+    (bib || []).forEach(function (b) { if (b.imagen) mapa[normNombre(b.nombre)] = b.imagen; });
+    dias.forEach(function (d) { (d.ejercicios || []).forEach(function (e) { if (!e.imagen) { var im = mapa[normNombre(e.nombre)]; if (im) e.imagen = im; } }); });
+    return dias;
+  }
+
   function resolverBib(dias) {
     dias.forEach(function (d) {
       (d.ejercicios || []).forEach(function (e) {
@@ -132,7 +143,14 @@
       rutina: async function (alumnoId) {
         var d = ok(await sb.from('dias').select('*, ejercicios(*, biblioteca(*))').eq('alumno_id', alumnoId));
         d.sort(porOrden); d.forEach(function (x) { x.ejercicios.sort(porOrden); });
-        return resolverBib(d);
+        resolverBib(d);
+        if (d.some(function (x) { return x.ejercicios.some(function (e) { return !e.imagen; }); })) {
+          try {
+            if (!bibImagenes) bibImagenes = ok(await sb.from('biblioteca').select('nombre, imagen').not('imagen', 'is', null));
+            imagenPorNombre(d, bibImagenes);
+          } catch (e) { /* sin dibujos de respaldo: no pasa nada */ }
+        }
+        return d;
       },
       registros: async function (alumnoId, desde) {
         return ok(await sb.from('registros').select('*').eq('alumno_id', alumnoId).gte('fecha', desde).order('fecha', { ascending: false }).limit(2000));
@@ -162,6 +180,7 @@
       },
       biblioteca: async function () { return ok(await sb.from('biblioteca').select('*').order('nombre')); },
       guardarBiblioteca: async function (b) {
+        bibImagenes = null;
         var id = b.id, c = Object.assign({}, b); delete c.id;
         var r = ok(id ? await sb.from('biblioteca').update(c).eq('id', id).select().single() : await sb.from('biblioteca').insert(c).select().single());
         // deja al día la copia que guardan las rutinas (por si algún día se borra de la biblioteca)
@@ -303,7 +322,7 @@
           return Object.assign({}, d, { ejercicios: D.ejercicios.filter(function (e) { return e.dia_id === d.id; }).sort(porOrden).map(function (e) {
             return Object.assign({}, e, { biblioteca: D.biblioteca.find(function (b) { return b.id === e.biblioteca_id; }) || null });
           }) });
-        })).then(resolverBib);
+        })).then(resolverBib).then(function (ds) { return imagenPorNombre(ds, D.biblioteca); });
       },
       registros: function (aid, desde) { return res(D.registros.filter(function (r) { return r.alumno_id === aid && r.fecha >= desde; }).sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; })); },
       guardarRegistro: function (r) {
