@@ -1,14 +1,80 @@
 {
+  "pasos": [
+    {
+      "texto": "Por WhatsApp o Instagram, cuéntame qué buscas.",
+      "titulo": "Escríbeme"
+    },
+    {
+      "texto": "Individual, plan dúo o grupal, según tu tiempo y objetivos.",
+      "titulo": "Elige tu plan"
+    },
+    {
+      "texto": "Coordinamos horario y partimos con tu mejor versión.",
+      "titulo": "Evaluación Antropométrica "
+    }
+  ],
+  "planes": [
+    {
+      "foto": "https://uqtinropzmtoofxpqfsj.supabase.co/storage/v1/object/public/fotos/pagina/1797341678761-24hnh9.jpg",
+      "nombre": "Individual",
+      "precios": [
+        {
+          "precio": "$120.000",
+          "detalle": "3 veces por semana"
+        },
+        {
+          "precio": "$140.000",
+          "detalle": "4 veces por semana"
+        },
+        {
+          "precio": "$160.000",
+          "detalle": "5 veces por semana"
+        }
+      ],
+      "descripcion": "Entrenamiento 100% Personalizado, con atención exclusiva. Disfruta de la máxima comodidad eligiendo un horario totalmente personalizado que se adapte a tu rutina diaria."
+    },
+    {
+      "foto": "https://uqtinropzmtoofxpqfsj.supabase.co/storage/v1/object/public/fotos/pagina/1797986286497-83n5q9.jpg",
+      "nombre": "Plan Dúo",
+      "precios": [
+        {
+          "precio": "$80.000",
+          "detalle": "2 veces por semana"
+        },
+        {
+          "precio": "$100.000",
+          "detalle": "3 veces por semana"
+        },
+        {
+          "precio": "$125.000",
+          "detalle": "4 veces por semana"
+        }
+      ],
+      "descripcion": "Entrenamiento 100% Personalizado con tu pareja o amiga, con atención exclusiva. Entrenamiento con variantes para ambos, eligiendo un horario totalmente personalizado que se adapte a tu rutina diaria."
+    },
+    {
+      "foto": "https://uqtinropzmtoofxpqfsj.supabase.co/storage/v1/object/public/fotos/pagina/1797986274996-ytm7uk.jpg",
+      "nombre": "Entrenamiento Grupal",
+      "precios": [
+        {
+          "precio": "$50.000",
+          "detalle": "3 veces por semana"
+        },
+        {
+          "precio": "$80.000",
+          "detalle": "4 veces por semana"
+        }
+      ],
+      "descripcion": "Motívate y alcanza tus metas entrenando en equipo. Únete a sesiones dinámicas con horario en jornada AM o PM, que coordinamos de forma fácil y rápida en nuestro grupo exclusivo de WhatsApp."
+    }
+  ],
   "portada": {
-    "etiqueta": "Personal Trainer en Meta GYM",
-    "titulo": "Haz tu cambio hoy mismo",
-    "descripcion": "Profesor de Educación Física titulado. Entrenamiento personalizado de acuerdo a tus condiciones físicas, en Meta GYM o desde donde estés.",
-    "boton": "ÚNETE AHORA",
     "logo": "logo.png",
+    "boton": "ÚNETE AHORA",
     "fotos": [
       {
         "foto": "fotos/grupo-1.jpg",
-        "texto": "Entrena en equipo"
+        "texto": "Entrenos Grupales"
       },
       {
         "foto": "fotos/grupo-2.jpg",
@@ -19,14 +85,20 @@
         "texto": "Tu mejor versión"
       }
     ],
-    "foto_lateral": "fotos/entrenamiento.jpg",
+    "titulo": "Domina tu peso corporal",
+    "etiqueta": "Personal Trainer en Meta GYM",
+    "descripcion": "Aprenderás ejercicios, diversas variantes y métodos de entrenamientos según tu objetivo. \n",
+    "foto_lateral": "https://uqtinropzmtoofxpqfsj.supabase.co/storage/v1/object/public/fotos/pagina/1797341546332-hrbede.jpg",
     "texto_lateral": "Entrenamiento individual"
   },
+  "contacto": {
+    "titulo": "¿Partimos esta semana?",
+    "gimnasio": "Meta GYM",
+    "whatsapp": "56932393331",
+    "direccion": "Av. Argentina 2228, Arica",
+    "instagram": "bastian_ortubia"
+  },
   "sobre_mi": {
-    "etiqueta": "Sobre mí",
-    "titulo": "Bastian Ortubia",
-    "texto": "Soy Profesor de Educación Física titulado de la Universidad de Tarapacá, con especialidad en alto rendimiento. Entreno desde los 17 años y compito en fisicoculturismo en la categoría Men's Physique, donde fui campeón overall de Mister Arica en 2023 y 2024. Hoy uso esa experiencia para ayudarte a lograr tu mejor versión, con un entrenamiento adaptado a tus condiciones físicas.",
-    "frase": "\"Prefiero la calidad del ejercicio que la cantidad\"",
     "fotos": [
       {
         "foto": "fotos/logro-1.jpg",
@@ -35,15 +107,17 @@
       },
       {
         "foto": "fotos/logro-2.jpg",
-        "texto": "Men's Physique · Overall",
+        "texto": "Men's Physique · Overall Alto Hospicio copa Vikingo 2023.",
         "credito": ""
       },
       {
         "foto": "fotos/logro-3.jpg",
-        "texto": "Men's Physique",
+        "texto": "Men's Physique Campeonato Nacional de Clausura",
         "credito": "Foto: Chroma Photography"
       }
     ],
+    "frase": "\"Prefiero la calidad biomecánica del ejercicio que la cantidad\"",
+    "texto": "Soy Profesor de Educación Física titulado de la Universidad de Tarapacá, con especialidad en alto rendimiento. Entreno desde los 17 años diferentes métodos, como calistenia y fisicoculturismo en la categoría Men's Physique. Fui campeón overall de Mister Arica en 2023 y 2024. Hoy uso esa experiencia para ayudarte a lograr tu mejor versión, con un entrenamiento adaptado a tus condiciones físicas.",
     "logros": [
       {
         "titulo": "Mister Arica 2023",
@@ -54,79 +128,17 @@
         "detalle": "1er lugar overall"
       },
       {
-        "titulo": "Profesor de Ed. Física",
-        "detalle": "UTA · especialidad en alto rendimiento"
+        "titulo": "Profesor de Ed. Física ",
+        "detalle": "Profesor de Calistenia en Liceo Antonio Varas de la Barra desde 2023"
       },
       {
         "titulo": "+9 años",
-        "detalle": "entrenando"
+        "detalle": "Entrenando y Compitiendo "
       }
-    ]
+    ],
+    "titulo": "Bastian Ortubia",
+    "etiqueta": "Sobre mí"
   },
   "planes_titulo": "Planes de entrenamiento",
-  "planes_subtitulo": "Personalizados de acuerdo a tus condiciones físicas",
-  "planes": [
-    {
-      "nombre": "Individual",
-      "foto": "individual.jpg",
-      "descripcion": "Entrenamiento 100% enfocado en tus objetivos, con atención exclusiva. Disfruta de la máxima comodidad eligiendo un horario totalmente personalizado que se adapte a tu rutina diaria.",
-      "precios": [
-        {
-          "detalle": "Sesión única",
-          "precio": "$10.000"
-        },
-        {
-          "detalle": "3 veces por semana",
-          "precio": "$120.000"
-        },
-        {
-          "detalle": "4 veces por semana",
-          "precio": "$140.000"
-        }
-      ]
-    },
-    {
-      "nombre": "Clases grupales",
-      "foto": "fotos/clases-grupales.jpg",
-      "descripcion": "Motívate y alcanza tus metas entrenando en equipo. Únete a sesiones dinámicas con horario en jornada AM o PM, que coordinamos de forma fácil y rápida en nuestro grupo exclusivo de WhatsApp.",
-      "precios": [
-        {
-          "detalle": "Mensualidad",
-          "precio": "$50.000"
-        }
-      ]
-    },
-    {
-      "nombre": "Rutina digital",
-      "foto": "digital.jpg",
-      "descripcion": "Alcanza tu mejor versión a tu propio ritmo y desde cualquier lugar. Recibe un plan de entrenamiento detallado y estructurado en PDF para que entrenes de forma 100% autónoma.",
-      "precios": [
-        {
-          "detalle": "Plan de entrenamiento",
-          "precio": "$30.000"
-        }
-      ]
-    }
-  ],
-  "pasos": [
-    {
-      "titulo": "Escríbeme",
-      "texto": "Por WhatsApp o Instagram, cuéntame qué buscas."
-    },
-    {
-      "titulo": "Elige tu plan",
-      "texto": "Individual, grupal o rutina digital, según tu tiempo y objetivos."
-    },
-    {
-      "titulo": "A entrenar",
-      "texto": "Coordinamos horario y partimos con tu mejor versión."
-    }
-  ],
-  "contacto": {
-    "titulo": "¿Partimos esta semana?",
-    "gimnasio": "Meta GYM",
-    "direccion": "Av. Argentina 2228, Arica",
-    "whatsapp": "56932393331",
-    "instagram": "bastian_ortubia"
-  }
+  "planes_subtitulo": "Personalizados de acuerdo a tus condiciones físicas"
 }

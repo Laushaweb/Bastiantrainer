@@ -500,14 +500,23 @@
 
   // ---------- Bienvenida sin mensualidad activa ----------
   var planesCache = null, vigilar = null;
+  // Planes y precios para la bienvenida: siempre lo último que el profe editó en "Mi página".
+  // Se guardan solo 1 minuto; si la base no responde se intenta directo y, al final, el archivo de respaldo.
   function cargarPlanes() {
-    if (planesCache) return Promise.resolve(planesCache);
+    if (planesCache && Date.now() - planesCache.t < 60000) return Promise.resolve(planesCache.planes);
+    var directo = function () {
+      if (!CFG.supabaseUrl) return null;
+      return fetch(CFG.supabaseUrl + '/rest/v1/pagina?id=eq.1&select=contenido', { headers: { apikey: CFG.supabaseKey }, cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; }).then(function (f) { return f && f[0] ? f[0].contenido : null; }).catch(function () { return null; });
+    };
     return api.pagina().then(function (p) { return p && p.contenido; }).catch(function () { return null; })
+      .then(function (c) { return c || directo(); })
       .then(function (c) { return c || fetch('../contenido.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }); })
       .then(function (d) {
-        planesCache = d && Array.isArray(d.planes) ? d.planes : [];
+        var planes = d && Array.isArray(d.planes) ? d.planes : [];
+        planesCache = { t: Date.now(), planes: planes };
         if (d && d.contacto && d.contacto.whatsapp) CFG.whatsapp = d.contacto.whatsapp;
-        return planesCache;
+        return planes;
       }).catch(function () { return []; });
   }
 
