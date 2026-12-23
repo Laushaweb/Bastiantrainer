@@ -832,24 +832,30 @@
   // =====================================================================
   function cabeceraPanel(activa) {
     return '<div class="saludo"><p class="suave peq" style="margin:0">Panel del profe</p>' +
-      '<h1 class="display">' + ({ pagina: 'Mi página', coaches: 'Coaches', biblioteca: 'Biblioteca' }[activa] || 'Alumnos') + '</h1></div>' +
-      '<div class="segmento" role="tablist" aria-label="Secciones del panel">' +
-      [['alumnos', 'Alumnos'], ['biblioteca', 'Biblioteca'], ['coaches', 'Coaches'], ['pagina', 'Mi página']].map(function (x) {
-        return '<button type="button" role="tab" data-vista="' + x[0] + '" aria-selected="' + (activa === x[0]) + '">' + x[1] + '</button>';
+      '<h1 class="display">' + ({ pagina: 'Mi página', coaches: 'Coaches', biblioteca: 'Biblioteca', avances: 'Avances' }[activa] || 'Alumnos') + '</h1></div>' +
+      '<div class="segmento seg-panel" role="tablist" aria-label="Secciones del panel">' +
+      [['alumnos', 'Alumnos'], ['avances', 'Avances'], ['biblioteca', 'Biblioteca'], ['coaches', 'Coaches'], ['pagina', 'Mi página']].map(function (x) {
+        var n = x[0] === 'avances' ? fotosPendientes() : 0;
+        return '<button type="button" role="tab" data-vista="' + x[0] + '" aria-selected="' + (activa === x[0]) + '">' + x[1] +
+          (n ? '<span class="burbuja" aria-label="' + n + ' por aprobar">+' + n + '</span>' : '') + '</button>';
       }).join('') + '</div>';
   }
+
+  function fotosPendientes() { return (S.profe && S.profe.fotos || []).filter(function (f) { return f.estado === 'pendiente'; }).length; }
 
   async function abrirPanel() {
     S.previa = false;
     if (S.profe.vista === 'pagina') return abrirPagina();
     if (S.profe.vista === 'biblioteca' && !S.profe.sel) return abrirBiblioteca();
     document.getElementById('btn-cambiar-vista').classList.add('oculto');
-    S.profe.alumnos = await api.alumnos();
+    var ra = await Promise.all([api.alumnos(), api.fotosTodas ? api.fotosTodas().catch(function () { return S.profe.fotos || []; }) : []]);
+    S.profe.alumnos = ra[0]; S.profe.fotos = ra[1];
     if (S.profe.sel) {
       S.profe.sel = S.profe.alumnos.find(function (a) { return a.id === S.profe.sel.id; }) || null;
       if (S.profe.sel) return cargarAlumnoProfe();
     }
     if (S.profe.vista === 'coaches') return renderCoaches();
+    if (S.profe.vista === 'avances') return renderAvances();
     renderPanel();
   }
 
@@ -896,11 +902,28 @@
         return '<button class="chip" type="button" data-filtro="' + f[0] + '" aria-pressed="' + (P.filtro === f[0]) + '">' + f[1] + '<small>' + cuenta[f[0]] + '</small></button>';
       }).join('') + '</div>' +
       '<div class="campo"><label for="buscar" class="oculto">Buscar alumno</label><input id="buscar" type="search" placeholder="Buscar por nombre, correo o teléfono" value="' + esc(P.busqueda) + '"></div>' +
-      '<div id="fotos-panel"></div>' +
+      (fotosPendientes() ? '<button class="aviso-fotos" type="button" data-vista="avances">' + ic('camara') + '<span>' + fotosPendientes() +
+        (fotosPendientes() === 1 ? ' foto nueva' : ' fotos nuevas') + ' para aprobar en Avances</span>›</button>' : '') +
       '<ul class="lista" id="lista-alumnos"></ul>' +
       (cuenta.pendiente ? '' : '<p class="peq suave" style="margin-top:20px">Los alumnos crean su cuenta en esta misma página y aparecen aquí como pendientes para que los actives.</p>');
     pintarLista();
-    if (api.fotosTodas) api.fotosTodas().then(function (fs) { P.fotos = fs; pintarFotosPanel(); });
+  }
+
+  // ---------- Pestaña Avances: fotos por aprobar, las que están en el inicio y las últimas de todos ----------
+  function renderAvances() {
+    mostrarCabecera(true);
+    var P = S.profe;
+    var recientes = (P.fotos || []).slice(0, 30);
+    var nombre = function (id) { var a = P.alumnos.find(function (x) { return x.id === id; }); return a ? a.nombre : 'Alumno'; };
+    var h = cabeceraPanel('avances') + '<div id="fotos-panel"></div>' +
+      '<section class="seccion"><h3>Últimas fotos de tus alumnos</h3>';
+    if (!recientes.length) h += '<p class="suave">Cuando tus alumnos terminen su rutina y se saquen una foto, aparecerán aquí, aunque no quieran salir en la página.</p>';
+    else h += '<p class="peq suave" style="margin:-4px 0 10px">Toca una para ver la ficha y todos los avances de ese alumno.</p><div class="avances">' + recientes.map(function (f) {
+      return '<button type="button" class="avance-btn" data-alumno="' + esc(f.alumno_id) + '"><img src="' + esc(f.url) + '" alt="" loading="lazy">' +
+        '<span><strong>' + esc((nombre(f.alumno_id) || '').split(' ')[0]) + '</strong> · ' + esc(fmtFecha(f.fecha)) + '</span></button>';
+    }).join('') + '</div>';
+    app.innerHTML = h + '</section>';
+    pintarFotosPanel();
   }
 
   // Tarjeta de fotos en el panel: pestaña "Por aprobar" y pestaña "En el inicio" (para quitar las ya publicadas)
@@ -1607,7 +1630,8 @@
       try {
         await api.revisarFoto(idF, d.fotoOk ? 'aprobada' : 'privada');
         P.fotos.forEach(function (f) { if (f.id === idF) f.estado = d.fotoOk ? 'aprobada' : 'privada'; });
-        aviso(d.fotoOk ? 'Aprobada: ya sale en el inicio' : 'Listo, ya no sale en el inicio'); pintarFotosPanel();
+        aviso(d.fotoOk ? 'Aprobada: ya sale en el inicio' : 'Listo, ya no sale en el inicio');
+        if (P.vista === 'avances') renderAvances(); else pintarFotosPanel();
       } catch (e) { aviso(errorTxt(e)); }
       return;
     }
@@ -1681,6 +1705,7 @@
     if (d.filtro) { P.filtro = d.filtro; return renderPanel(); }
     if (d.alumno) {
       P.sel = P.alumnos.find(function (a) { return a.id === d.alumno; });
+      if (!P.sel) return aviso('Ese alumno ya no está en la lista');
       P.editEj = null; P.editDia = null; P.nuevoDia = false; P.picker = null;
       window.scrollTo(0, 0);
       return cargarAlumnoProfe();
