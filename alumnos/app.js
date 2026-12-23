@@ -235,9 +235,9 @@
       ].map(function (x, i) { return { id: 500 + i, nombre: x[0], nivel: x[1], grupo: x[2], series: x[3], reps: x[4], descanso_seg: x[5], video: '', video_formato: 'vertical', imagen: EK_DEMO[x[0]] ? '../ejercicios/' + EK_DEMO[x[0]] : null, notas: i === 1 ? 'Pecho arriba y rodillas hacia afuera.' : x[0] === 'Curl de bíceps con barra' ? 'Codos pegados al cuerpo, sube sin balancearte.' : '' }; })
     };
     var plan = [
+      ['Full body', 5, [['Hip thrust', 4, '10', 90, 'Aprieta arriba un segundo antes de bajar.'], ['Zancadas caminando', 3, '12 c/pierna', 60, ''], ['Dominadas asistidas', 3, '8', 90, ''], ['Plancha', 3, '40 s', 45, '']]],
       ['Pierna', 1, [['Sentadilla con barra', 4, '10-12', 90, 'Baja con la espalda recta y el peso en los talones.'], ['Prensa 45°', 4, '12', 90, ''], ['Peso muerto rumano', 3, '10', 90, 'Rodillas apenas flectadas, baja la barra pegada a las piernas.'], ['Extensión de cuádriceps', 3, '15', 60, ''], ['Gemelos de pie', 4, '15', 45, '']]],
-      ['Torso', 3, [['Press banca', 4, '8-10', 120, ''], ['Remo con barra', 4, '10', 90, 'Lleva la barra al ombligo, no al pecho.'], ['Press militar con mancuernas', 3, '10', 90, ''], ['Jalón al pecho', 3, '12', 60, ''], ['Curl de bíceps con barra', 3, '10-12', 60, ''], ['Face pull', 3, '15', 45, '']]],
-      ['Full body', 5, [['Hip thrust', 4, '10', 90, 'Aprieta arriba un segundo antes de bajar.'], ['Zancadas caminando', 3, '12 c/pierna', 60, ''], ['Dominadas asistidas', 3, '8', 90, ''], ['Plancha', 3, '40 s', 45, '']]]
+      ['Torso', 3, [['Press banca', 4, '8-10', 120, ''], ['Remo con barra', 4, '10', 90, 'Lleva la barra al ombligo, no al pecho.'], ['Press militar con mancuernas', 3, '10', 90, ''], ['Jalón al pecho', 3, '12', 60, ''], ['Curl de bíceps con barra', 3, '10-12', 60, ''], ['Face pull', 3, '15', 45, '']]]
     ];
     plan.forEach(function (p, i) {
       var dia = { id: ++sig, alumno_id: 'a1', nombre: p[0], dia_semana: p[1], orden: i };
@@ -587,7 +587,7 @@
   // =====================================================================
   async function cargarRutina() {
     var r = await Promise.all([api.rutina(S.alumno.id), api.registros(S.alumno.id, haceDias(120)), api.fotosDe ? api.fotosDe(S.alumno.id) : []]);
-    S.rutina = r[0]; S.regs = r[1]; S.fotos = r[2] || [];
+    S.rutina = ordenarDias(r[0]); S.regs = r[1]; S.fotos = r[2] || [];
     if (!S.rutina.some(function (d) { return d.id === S.diaSel; })) {
       var dh = diaSemanaHoy();
       var d = S.rutina.find(function (x) { return x.dia_semana === dh; }) || S.rutina[0];
@@ -606,6 +606,11 @@
     return { fecha: f, regs: prev.filter(function (r) { return r.fecha === f; }).sort(function (a, b) { return a.serie - b.serie; }) };
   }
   function ejListo(e) { return regsHoy(e.id).length >= e.series; }
+
+  // Días de la rutina en orden de la semana (lunes a domingo); los que no tienen día asignado van al final
+  function ordenarDias(ds) {
+    return (ds || []).slice().sort(function (a, b) { return ((a.dia_semana || 8) - (b.dia_semana || 8)) || ((a.orden || 0) - (b.orden || 0)); });
+  }
 
   // Cómo quedó cada día de la rutina esta semana (lunes a hoy), según la última vez que se entrenó:
   // 'completo' = todos los ejercicios con sus series, 'medias' = se empezó pero quedó incompleto, '' = no se hizo
