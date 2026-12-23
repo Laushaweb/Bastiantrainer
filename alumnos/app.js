@@ -597,7 +597,7 @@
   }
 
   // ---------- Historial del alumno: calendario por mes, detalle del día y su foto ----------
-  var ESTADO_FOTO = { pendiente: 'Esperando que el profe la apruebe para la página', aprobada: 'Aparece en la página del profe', privada: 'Solo la ves tú' };
+  var ESTADO_FOTO = { pendiente: 'Esperando que el profe la apruebe para la página', aprobada: 'Aparece en la página del profe', privada: 'La ven tú y tu profe (no sale en la página)' };
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   function sesionDelDia(f) {
     var regs = S.regs.filter(function (r) { return r.fecha === f; });
@@ -703,9 +703,10 @@
       if (api.fotosDe && !S.previa) {
         if (fotoHoy) html += '<div class="foto-hoy"><img src="' + esc(fotoHoy.url) + '" alt="Tu foto de hoy"><div><strong>Foto de hoy guardada</strong><p class="peq suave">' + ESTADO_FOTO[fotoHoy.estado] + '</p>' +
           '<button class="boton-texto" type="button" data-accion="historial" style="color:var(--acento)">Verla en mi historial</button></div></div>';
-        else html += '<div class="subir-foto"><label class="boton">' + ic('camara') + 'Sácate una foto del día<input type="file" accept="image/*" data-foto-dia hidden></label>' +
-          '<label class="check-linea"><input type="checkbox" id="foto-publica"> Que pueda aparecer en la página del profe</label>' +
-          '<p class="peq suave" style="margin:6px 0 0">Si la marcas, el profe la revisa antes. Evita que salgan otras personas sin su permiso.</p></div>';
+        else html += '<div class="subir-foto"><p class="foto-invita"><strong>Mira tu avance día a día</strong>Sácate una foto después de cada entrenamiento y compárala en tu historial. Tu profe también la ve para seguir tu progreso.</p>' +
+          '<label class="boton">' + ic('camara') + 'Sacarme la foto de hoy<input type="file" accept="image/*" data-foto-dia hidden></label>' +
+          '<label class="check-linea"><input type="checkbox" id="foto-publica"> Que también pueda aparecer en la página del profe</label>' +
+          '<p class="peq suave" style="margin:6px 0 0">Si la marcas, el profe la revisa antes de mostrarla. Evita que salgan otras personas sin su permiso.</p></div>';
       }
       html += '</div>';
     }
@@ -958,8 +959,8 @@
 
   async function cargarAlumnoProfe() {
     var a = S.profe.sel;
-    var r = await Promise.all([api.rutina(a.id), api.registros(a.id, haceDias(30))]);
-    S.profe.rutina = r[0]; S.profe.regs = r[1];
+    var r = await Promise.all([api.rutina(a.id), api.registros(a.id, haceDias(30)), api.fotosDe ? api.fotosDe(a.id) : []]);
+    S.profe.rutina = r[0]; S.profe.regs = r[1]; S.profe.fotosAl = (r[2] || []).sort(function (x, y) { return x.fecha < y.fecha ? 1 : -1; });
     renderAlumnoProfe();
   }
 
@@ -1044,6 +1045,18 @@
         '<span class="peq suave">Se agregan sus días al final; después puedes ajustarlos.</span></div>';
     }
     h += '</section>';
+
+    // Avances en fotos (todas: también las que el alumno no quiso mostrar en la página)
+    if (a.rol !== 'admin') {
+      var fa = P.fotosAl || [];
+      h += '<section class="seccion"><h3>Avances en fotos</h3>';
+      if (!fa.length) h += '<p class="suave">Todavía no sube fotos. Al terminar su rutina la página le invita a sacarse una.</p>';
+      else h += '<p class="peq suave" style="margin:-4px 0 10px">Las más nuevas primero. Toca una para verla en grande.</p><div class="avances">' + fa.map(function (f) {
+        return '<a href="' + esc(f.url) + '" target="_blank" rel="noopener"><img src="' + esc(f.url) + '" alt="Foto del ' + esc(fmtFecha(f.fecha)) + '" loading="lazy">' +
+          '<span>' + esc(fmtFecha(f.fecha)) + (f.estado === 'aprobada' ? ' · en el inicio' : '') + '</span></a>';
+      }).join('') + '</div>';
+      h += '</section>';
+    }
 
     // Registros
     h += '<section class="seccion"><h3>Lo que anotó (30 días)</h3>';
@@ -1522,7 +1535,7 @@
       var blob = await achicarFoto(file, 1080);
       var f = await api.subirFotoDia(S.alumno.id, hoy(), blob, publica);
       S.fotos = (S.fotos || []).filter(function (x) { return x.fecha !== hoy(); }); S.fotos.push(f);
-      aviso(publica ? 'Foto guardada. El profe la revisa para la página.' : 'Foto guardada en tu historial.');
+      aviso(publica ? 'Foto guardada. El profe la revisa para la página.' : 'Foto guardada. Ya puedes ver tu avance en tu historial.');
       renderAlumno();
     } catch (e) { aviso(errorTxt(e)); caja.classList.remove('subiendo'); }
   }
@@ -1585,7 +1598,7 @@
       try {
         var nf = await api.visibilidadFoto(idV, pub);
         S.fotos = S.fotos.map(function (f) { return f.id === idV ? nf : f; });
-        aviso(pub ? 'Enviada: el profe la revisa para la página' : 'Listo, solo la ves tú'); renderAlumno();
+        aviso(pub ? 'Enviada: el profe la revisa para la página' : 'Listo, ya no va a la página'); renderAlumno();
       } catch (e) { aviso(errorTxt(e)); }
       return;
     }
