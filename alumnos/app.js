@@ -553,7 +553,7 @@
       '<div class="tarjeta" style="margin-top:16px;border-left:3px solid ' + (vencido ? 'var(--error)' : 'var(--alerta)') + '">' +
       '<p style="margin:0 0 4px;font-weight:700;font-size:18px">' + (vencido ? 'Tu mensualidad venció el ' + esc(fmtFecha(p.vence)) : 'Aún no tienes una mensualidad activa') + '</p>' +
       '<p class="suave" style="margin:0 0 16px">' + (vencido ?
-        'Renueva con el profe y vuelves a ver tu rutina y tu historial, tal como lo dejaste.' :
+        'Renueva con el profe y vuelves a ver tu rutina y tu progreso, tal como lo dejaste.' :
         'Elige un plan y escríbele al profe. Cuando confirme tu pago, tu rutina aparece aquí sola, no tienes que recargar.') + '</p>' +
       '<a class="boton ancho" href="' + wa(msgGeneral) + '" target="_blank" rel="noopener">' + ic('whatsapp') + 'Escribirle al profe</a></div>' +
       (p.telefono ? '' : '<form class="tarjeta" id="form-mi-tel" style="margin-top:14px">' +
@@ -704,7 +704,7 @@
       '<h1 class="display">' + (S.previa ? 'Rutina de ' : 'Vamos, ') + esc(nombre) + '</h1>' +
       lineaPlan(S.alumno) + '</div>';
     if (S.historial) { app.innerHTML = html + historialHtml(); return; }
-    if (api.fotosDe && S.rutina.length) html += '<button class="boton boton-borde boton-chico btn-historial" type="button" data-accion="historial">' + ic('calendario') + 'Mi historial</button>';
+    if (api.fotosDe && S.rutina.length) html += '<button class="boton boton-borde boton-chico btn-historial" type="button" data-accion="historial">' + ic('calendario') + 'Mi progreso</button>';
 
     if (!S.rutina.length) {
       app.innerHTML = html + '<div class="vacio tarjeta" style="margin-top:20px"><p style="margin:0">El profe todavía no carga tu rutina. Vuelve a revisar pronto.</p></div>';
@@ -732,8 +732,8 @@
       html += '<div class="vacio"><h2 class="display" style="font-size:30px">Rutina lista</h2><p class="suave">Buen trabajo. Nos vemos en la próxima.</p>';
       if (api.fotosDe && !S.previa) {
         if (fotoHoy) html += '<div class="foto-hoy"><img src="' + esc(fotoHoy.url) + '" alt="Tu foto de hoy"><div><strong>Foto de hoy guardada</strong><p class="peq suave">' + ESTADO_FOTO[fotoHoy.estado] + '</p>' +
-          '<button class="boton-texto" type="button" data-accion="historial" style="color:var(--acento)">Verla en mi historial</button></div></div>';
-        else html += '<div class="subir-foto"><p class="foto-invita"><strong>Mira tu avance día a día</strong>Sácate una foto después de cada entrenamiento y compárala en tu historial. Tu profe también la ve para seguir tu progreso.</p>' +
+          '<button class="boton-texto" type="button" data-accion="historial" style="color:var(--acento)">Verla en mi progreso</button></div></div>';
+        else html += '<div class="subir-foto"><p class="foto-invita"><strong>Mira tu avance día a día</strong>Sácate una foto después de cada entrenamiento y compárala en Mi progreso. Tu profe también la ve para seguir tu progreso.</p>' +
           '<label class="boton">' + ic('camara') + 'Sacarme la foto de hoy<input type="file" accept="image/*" data-foto-dia hidden></label>' +
           '<label class="check-linea"><input type="checkbox" id="foto-publica"> Que también pueda aparecer en la página del profe</label>' +
           '<p class="peq suave" style="margin:6px 0 0">Si la marcas, el profe la revisa antes de mostrarla. Evita que salgan otras personas sin su permiso.</p></div>';
@@ -1041,7 +1041,7 @@
     var lista = tab === 'pend' ? pend : apr;
     if (!lista.length) h += '<p class="peq suave" style="margin:12px 0 0">' + (tab === 'pend' ? 'No hay fotos nuevas por aprobar.' : 'Todavía no hay fotos en el inicio.') + '</p>';
     else {
-      h += '<p class="peq suave" style="margin:10px 0 12px">' + (tab === 'pend' ? 'Las que apruebes salen al final de la página de inicio.' : 'Al quitar una, deja de salir en el inicio; el alumno la sigue viendo en su historial.') + '</p><div class="fotos-pend">';
+      h += '<p class="peq suave" style="margin:10px 0 12px">' + (tab === 'pend' ? 'Las que apruebes salen al final de la página de inicio.' : 'Al quitar una, deja de salir en el inicio; el alumno la sigue viendo en su progreso.') + '</p><div class="fotos-pend">';
       lista.forEach(function (f) {
         h += '<div class="foto-pend"><img src="' + esc(f.url) + '" alt="Foto de ' + esc(nombre(f.alumno_id)) + '" loading="lazy"><span class="peq suave">' + esc(nombre(f.alumno_id)) + ' · ' + esc(fmtFecha(f.fecha)) + '</span><div class="foto-acc">' +
           (tab === 'pend' ? '<button class="boton boton-chico" type="button" data-foto-ok="' + f.id + '">Aprobar</button><button class="boton-texto" type="button" data-foto-no="' + f.id + '">No mostrar</button>'
@@ -1660,7 +1660,7 @@
       var blob = await achicarFoto(file, 1080);
       var f = await api.subirFotoDia(S.alumno.id, hoy(), blob, publica);
       S.fotos = (S.fotos || []).filter(function (x) { return x.fecha !== hoy(); }); S.fotos.push(f);
-      aviso(publica ? 'Foto guardada. El profe la revisa para la página.' : 'Foto guardada. Ya puedes ver tu avance en tu historial.');
+      aviso(publica ? 'Foto guardada. El profe la revisa para la página.' : 'Foto guardada. Ya puedes verla en Mi progreso.');
       renderAlumno();
     } catch (e) { aviso(errorTxt(e)); caja.classList.remove('subiendo'); }
   }
