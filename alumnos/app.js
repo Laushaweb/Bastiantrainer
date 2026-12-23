@@ -605,9 +605,7 @@
       var tieneVideo = !!videoEmbed(e.video);
       var ver = S.verVideo === e.id;
       h += '<div class="ej-cuerpo">';
-      // Solo la miniatura junto al nombre; aquí va el crédito de la ilustración
-      if (/ejercicios\/ek-/.test(e.imagen || '')) h += '<p class="credito">Ilustración: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>, ' +
-        '<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a> (animada)</p>';
+      // Solo la miniatura junto al nombre (el crédito de las ilustraciones está al pie de la página de inicio)
       if (tieneVideo || DEMO) {
         h += '<button class="boton boton-borde boton-chico ancho boton-video" type="button" data-video="' + e.id + '" aria-expanded="' + ver + '">' +
           ic('play') + (ver ? 'Ocultar video' : 'Ver cómo se hace') + '</button>';
