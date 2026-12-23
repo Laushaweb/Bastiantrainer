@@ -330,3 +330,21 @@ create policy "fotos_dia alumno cambia visibilidad" on public.fotos_dia for upda
   with check (alumno_id = (select auth.uid()) and estado in ('pendiente','privada'));
 revoke update on public.fotos_dia from anon, authenticated;
 grant update (estado) on public.fotos_dia to authenticated;
+
+-- ===== Sugerencias de alumnos para la página =====
+create table if not exists public.sugerencias (
+  id bigint generated always as identity primary key,
+  alumno_id uuid not null default auth.uid() references public.perfiles(id) on delete cascade,
+  texto text not null check (length(btrim(texto)) between 3 and 600),
+  leida boolean not null default false,
+  creado timestamptz not null default now()
+);
+create index if not exists sugerencias_creado on public.sugerencias (creado desc);
+alter table public.sugerencias enable row level security;
+create policy "sugerencias enviar" on public.sugerencias for insert to authenticated
+  with check (alumno_id = (select auth.uid()) and leida = false);
+create policy "sugerencias leer admin" on public.sugerencias for select to authenticated using (public.es_admin());
+create policy "sugerencias marcar admin" on public.sugerencias for update to authenticated using (public.es_admin()) with check (public.es_admin());
+create policy "sugerencias borrar admin" on public.sugerencias for delete to authenticated using (public.es_admin());
+revoke update on public.sugerencias from anon, authenticated;
+grant update (leida) on public.sugerencias to authenticated;

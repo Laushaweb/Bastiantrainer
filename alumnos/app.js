@@ -53,6 +53,7 @@
     foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/>',
     alerta: '<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18v.5"/>',
     calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    mensaje: '<path d="M4 5h16v11H9l-5 4z"/>',
     camara: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'
   };
   function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICONOS[n] + '</svg>'; }
@@ -194,7 +195,13 @@
         await sb.storage.from('fotos-dia').remove([f.ruta]);
       },
       revisarFoto: async function (id, estado) { return ok(await sb.from('fotos_dia').update({ estado: estado }).eq('id', id).select().single()); },
-      visibilidadFoto: async function (id, publica) { return ok(await sb.from('fotos_dia').update({ estado: publica ? 'pendiente' : 'privada' }).eq('id', id).select().single()); }
+      visibilidadFoto: async function (id, publica) { return ok(await sb.from('fotos_dia').update({ estado: publica ? 'pendiente' : 'privada' }).eq('id', id).select().single()); },
+      // Sugerencias de alumnos para la página
+      enviarSugerencia: async function (texto) { ok(await sb.from('sugerencias').insert({ texto: texto })); },
+      sugerencias: async function () { return ok(await sb.from('sugerencias').select('*').order('creado', { ascending: false }).limit(200)); },
+      sugNuevas: async function () { var r = await sb.from('sugerencias').select('id', { count: 'exact', head: true }).eq('leida', false); if (r.error) throw r.error; return r.count || 0; },
+      marcarSugLeidas: async function (ids) { if (ids.length) ok(await sb.from('sugerencias').update({ leida: true }).in('id', ids)); },
+      borrarSugerencia: async function (id) { ok(await sb.from('sugerencias').delete().eq('id', id)); }
     };
   }
 
@@ -260,6 +267,10 @@
       });
     });
     var FB = '../';
+    D.sugerencias = [
+      { id: 1, alumno_id: 'a1', texto: 'Estaría bueno poder ver un gráfico de cuánto he subido de peso en cada ejercicio.', leida: false, creado: new Date(Date.now() - 864e5).toISOString() },
+      { id: 2, alumno_id: 'a3', texto: 'Que se pueda pagar la mensualidad por la página.', leida: true, creado: new Date(Date.now() - 5 * 864e5).toISOString() }
+    ];
     D.fotos = [
       { id: 1, alumno_id: 'a1', fecha: fechasDemo['1-1'], url: FB + 'fotos/logro-1.jpg', estado: 'aprobada' },
       { id: 2, alumno_id: 'a1', fecha: fechasDemo['2-3'], url: FB + 'fotos/grupo-2.jpg', estado: 'pendiente' },
@@ -330,6 +341,11 @@
       borrarFotoDia: function (id) { D.fotos = D.fotos.filter(function (f) { return f.id !== id; }); return res(null); },
       revisarFoto: function (id, estado) { return guardar('fotos', { id: id, estado: estado }); },
       visibilidadFoto: function (id, publica) { return guardar('fotos', { id: id, estado: publica ? 'pendiente' : 'privada' }); },
+      enviarSugerencia: function (texto) { return guardar('sugerencias', { alumno_id: yo ? yo.id : 'a1', texto: texto, leida: false, creado: new Date().toISOString() }); },
+      sugerencias: function () { return res(D.sugerencias.slice().sort(function (a, b) { return a.creado < b.creado ? 1 : -1; })); },
+      sugNuevas: function () { return res(D.sugerencias.filter(function (x) { return !x.leida; }).length); },
+      marcarSugLeidas: function (ids) { D.sugerencias.forEach(function (x) { if (ids.indexOf(x.id) >= 0) x.leida = true; }); return res(null); },
+      borrarSugerencia: function (id) { D.sugerencias = D.sugerencias.filter(function (x) { return x.id !== id; }); return res(null); },
       biblioteca: function () { return res(D.biblioteca.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre); })); },
       guardarBiblioteca: function (b) { return guardar('biblioteca', b); },
       borrarBiblioteca: function (id) {
@@ -710,6 +726,14 @@
       }
       html += '</div>';
     }
+    if (api.enviarSugerencia && !S.previa) {
+      html += '<div class="sug-alumno">' + (S.sugAbierta ?
+        '<form id="form-sug"><label for="sug-texto"><strong>Cuéntame qué te gustaría agregar a la página</strong></label>' +
+        '<textarea id="sug-texto" rows="4" maxlength="600" placeholder="Por ejemplo: ver un gráfico de mi progreso…" required></textarea>' +
+        '<div style="display:flex;gap:10px;align-items:center"><button class="boton boton-chico" type="submit">Enviar</button>' +
+        '<button class="boton-texto" type="button" data-accion="cerrar-sug">Cancelar</button></div></form>' :
+        '<button class="sug-abrir" type="button" data-accion="abrir-sug">' + ic('mensaje') + 'Cuéntame qué te gustaría agregar a la página</button>') + '</div>';
+    }
     app.innerHTML = html;
   }
 
@@ -831,7 +855,9 @@
   //  Panel del profe
   // =====================================================================
   function cabeceraPanel(activa) {
-    return '<div class="saludo"><p class="suave peq" style="margin:0">Panel del profe</p>' +
+    var ns = S.profe.sugNuevas || 0;
+    return '<div class="saludo saludo-panel"><button class="sug-btn" type="button" data-accion="ver-sug" aria-label="Sugerencias de alumnos' + (ns ? ', ' + ns + ' nuevas' : '') + '">' + ic('mensaje') +
+      (ns ? '<span class="burbuja">' + ns + '</span>' : '') + '</button><p class="suave peq" style="margin:0">Panel del profe</p>' +
       '<h1 class="display">' + ({ pagina: 'Mi página', coaches: 'Coaches', biblioteca: 'Biblioteca', avances: 'Avances' }[activa] || 'Alumnos') + '</h1></div>' +
       '<div class="segmento seg-panel" role="tablist" aria-label="Secciones del panel">' +
       [['alumnos', 'Alumnos'], ['avances', 'Avances'], ['biblioteca', 'Biblioteca'], ['coaches', 'Coaches'], ['pagina', 'Mi página']].map(function (x) {
@@ -841,6 +867,38 @@
       }).join('') + '</div>';
   }
 
+  // ---------- Sugerencias de alumnos (ventana sobre el panel, sin pestaña propia) ----------
+  async function abrirSugerencias() {
+    var P = S.profe, lista;
+    try { lista = await api.sugerencias(); } catch (e) { return aviso(errorTxt(e)); }
+    var nuevas = lista.filter(function (x) { return !x.leida; }).map(function (x) { return x.id; });
+    var nombre = function (id) { var a = (P.alumnos || []).find(function (x) { return x.id === id; }); return a ? a.nombre : 'Alumno'; };
+    var m = document.getElementById('sug-modal');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'sug-modal'; m.className = 'modal'; document.body.appendChild(m);
+      m.addEventListener('click', async function (ev) {
+        if (ev.target === m || ev.target.closest('[data-sug-cerrar]')) { m.remove(); document.body.style.overflow = ''; return; }
+        var b = ev.target.closest('[data-sug-borrar]');
+        if (b) {
+          if (!confirmar(b, 'Toca de nuevo para borrarla')) return;
+          try { await api.borrarSugerencia(+b.dataset.sugBorrar); b.closest('li').remove(); aviso('Sugerencia borrada');
+            if (!m.querySelector('.sug-lista li')) m.querySelector('.sug-lista').outerHTML = '<p class="suave">No hay sugerencias.</p>'; }
+          catch (e) { aviso(errorTxt(e)); }
+        }
+      });
+    }
+    m.innerHTML = '<div class="modal-caja" role="dialog" aria-modal="true" aria-labelledby="sug-tit"><div class="modal-cab"><h2 id="sug-tit">Sugerencias de alumnos</h2>' +
+      '<button class="icono" type="button" data-sug-cerrar aria-label="Cerrar">✕</button></div>' +
+      (lista.length ? '<ul class="sug-lista">' + lista.map(function (x) {
+        return '<li><div class="sug-meta"><strong>' + esc(nombre(x.alumno_id)) + '</strong> · ' + esc(fmtFecha(x.creado.slice(0, 10))) + (x.leida ? '' : ' <span class="estado pendiente">Nueva</span>') + '</div>' +
+          '<p>' + esc(x.texto) + '</p><button class="boton-texto boton-peligro" type="button" data-sug-borrar="' + x.id + '">Borrar</button></li>';
+      }).join('') + '</ul>' : '<p class="suave">Todavía no hay sugerencias. Los alumnos las envían desde el final de su rutina.</p>') + '</div>';
+    document.body.style.overflow = 'hidden';
+    if (nuevas.length) {
+      try { await api.marcarSugLeidas(nuevas); P.sugNuevas = 0; var bb = document.querySelector('.sug-btn .burbuja'); if (bb) bb.remove(); } catch (e) {}
+    }
+  }
+
   function fotosPendientes() { return (S.profe && S.profe.fotos || []).filter(function (f) { return f.estado === 'pendiente'; }).length; }
 
   async function abrirPanel() {
@@ -848,8 +906,9 @@
     if (S.profe.vista === 'pagina') return abrirPagina();
     if (S.profe.vista === 'biblioteca' && !S.profe.sel) return abrirBiblioteca();
     document.getElementById('btn-cambiar-vista').classList.add('oculto');
-    var ra = await Promise.all([api.alumnos(), api.fotosTodas ? api.fotosTodas().catch(function () { return S.profe.fotos || []; }) : []]);
-    S.profe.alumnos = ra[0]; S.profe.fotos = ra[1];
+    var ra = await Promise.all([api.alumnos(), api.fotosTodas ? api.fotosTodas().catch(function () { return S.profe.fotos || []; }) : [],
+      api.sugNuevas ? api.sugNuevas().catch(function () { return S.profe.sugNuevas || 0; }) : 0]);
+    S.profe.alumnos = ra[0]; S.profe.fotos = ra[1]; S.profe.sugNuevas = ra[2];
     if (S.profe.sel) {
       S.profe.sel = S.profe.alumnos.find(function (a) { return a.id === S.profe.sel.id; }) || null;
       if (S.profe.sel) return cargarAlumnoProfe();
@@ -1598,6 +1657,11 @@
     if (d.modo) return renderLogin(d.modo);
     if (d.accion === 'recargar') { var us = await api.sesion(); return us ? iniciar(us) : renderLogin(); }
 
+    // sugerencias
+    if (d.accion === 'ver-sug') return abrirSugerencias();
+    if (d.accion === 'abrir-sug') { S.sugAbierta = true; renderAlumno(); var ta = document.getElementById('sug-texto'); ta.focus(); ta.scrollIntoView({ block: 'center' }); return; }
+    if (d.accion === 'cerrar-sug') { S.sugAbierta = false; return renderAlumno(); }
+
     // historial y fotos del alumno
     if (d.accion === 'historial') { S.historial = true; S.histMes = hoy().slice(0, 7); S.histSel = null; renderAlumno(); return scrollTo(0, 0); }
     if (d.accion === 'cerrar-historial') { S.historial = false; return renderAlumno(); }
@@ -1875,6 +1939,15 @@
 
   app.addEventListener('submit', function (ev) {
     var f = ev.target, P = S.profe;
+    if (f.id === 'form-sug') {
+      ev.preventDefault();
+      var txt = document.getElementById('sug-texto').value.trim();
+      if (txt.length < 3) return aviso('Escribe un poco más');
+      var bs = f.querySelector('button[type=submit]'); bs.disabled = true;
+      return api.enviarSugerencia(txt).then(function () {
+        S.sugAbierta = false; renderAlumno(); aviso('¡Gracias! Tu sugerencia le llegó al profe');
+      }).catch(function (e) { bs.disabled = false; aviso(errorTxt(e)); });
+    }
     if (f.id === 'form-mi-tel') {
       ev.preventDefault();
       var mt = document.getElementById('mi-tel').value;
