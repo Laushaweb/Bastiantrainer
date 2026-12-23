@@ -49,7 +49,8 @@
   var ICONOS = {
     abajo: '<path d="M6 9l6 6 6-6"/>', arriba: '<path d="M6 15l6-6 6 6"/>', check: '<path d="M5 12l5 5L20 7"/>',
     editar: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>', borrar: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
-    volver: '<path d="M15 6l-6 6 6 6"/>', play: '<path d="M8 5v14l11-7z"/>', whatsapp: '<path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3L3 21z"/>'
+    volver: '<path d="M15 6l-6 6 6 6"/>', play: '<path d="M8 5v14l11-7z"/>', whatsapp: '<path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3L3 21z"/>',
+    foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/>'
   };
   function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICONOS[n] + '</svg>'; }
 
@@ -102,7 +103,7 @@
     dias.forEach(function (d) {
       (d.ejercicios || []).forEach(function (e) {
         var b = e.biblioteca; delete e.biblioteca;
-        if (b) { e.nombre = b.nombre; e.video = b.video; e.video_formato = b.video_formato; e.notas_bib = b.notas; e.nivel = b.nivel; e.grupo = b.grupo; }
+        if (b) { e.nombre = b.nombre; e.video = b.video; e.video_formato = b.video_formato; e.notas_bib = b.notas; e.nivel = b.nivel; e.grupo = b.grupo; e.imagen = b.imagen; }
       });
     });
     return dias;
@@ -176,6 +177,9 @@
     };
   }
 
+  // Ilustraciones animadas que trae la biblioteca real (solo para la demo)
+  var EK_DEMO = {"Curl con barra": "ek-biceps-curls-with-barbell.webp", "Curl con mancuernas": "ek-biceps-curl-with-dumbbell.webp", "Curl martillo": "ek-biceps-hammer-curl-with-dumbbell.webp", "Curl predicador": "ek-preacher-curl-with-barbell.webp", "Crunch abdominal": "ek-crunches.webp", "Plancha lateral": "ek-side-plank.webp", "Rueda abdominal": "ek-ab-rollout-on-knees-with-barbell.webp", "Dominadas": "ek-pull-ups.webp", "Dominadas asistidas": "ek-chin-ups.webp", "Hiperextensiones": "ek-hyperextensions.webp", "Jalón al pecho": "ek-wide-grip-lat-pull-down.webp", "Peso muerto convencional": "ek-barbell-dead-lifts.webp", "Pullover en polea": "ek-straight-arm-push-down.webp", "Remo con barra": "ek-reverse-grips-bent-over-barbell-rows.webp", "Remo en polea baja": "ek-seated-cable-rows.webp", "Abducción de cadera en máquina": "ek-thigh-abductor.webp", "Puente de glúteos": "ek-bridging.webp", "Patada de glúteo en polea": "ek-one-legged-cable-kickback.webp", "Elevaciones frontales": "ek-front-dumbbell-raise.webp", "Elevaciones laterales": "ek-lateral-dumbbell-raises.webp", "Pájaros con mancuernas": "ek-bent-over-rear-deltoid-raise-with-head-on-bench.webp", "Press Arnold": "ek-arnold-press.webp", "Press militar con barra": "ek-barbell-shoulder-press.webp", "Press militar con mancuernas": "ek-dumbbell-shoulder-press.webp", "Aperturas con mancuernas": "ek-dumbbell-flys.webp", "Cruce de poleas": "ek-cable-crossover.webp", "Flexiones": "ek-push-ups.webp", "Fondos en paralelas": "ek-chest-dips.webp", "Press banca": "ek-bench-press.webp", "Press de pecho en máquina": "ek-machine-bench-press.webp", "Press inclinado con mancuernas": "ek-dumbbell-incline-bench-press.webp", "Curl femoral acostado": "ek-lying-leg-curl-machine.webp", "Extensión de cuádriceps": "ek-leg-extensions.webp", "Gemelos de pie": "ek-standing-calf-raises-using-machine.webp", "Gemelos sentado": "ek-seated-calf-raise-using-machine.webp", "Peso muerto rumano": "ek-romanian-dead-lift.webp", "Prensa 45°": "ek-leg-press.webp", "Sentadilla búlgara": "ek-one-leg-squat-with-barbell.webp", "Sentadilla con barra": "ek-barbell-squat.webp", "Sentadilla frontal": "ek-front-squat-with-barbell.webp", "Step up al cajón": "ek-step-ups-with-dumbbells.webp", "Zancadas caminando": "ek-walking-lunges.webp", "Extensión de tríceps en polea": "ek-triceps-pushdown-with-cable.webp", "Extensión sobre la cabeza con mancuerna": "ek-standing-one-arm-triceps-extension-with-dumbbell.webp", "Fondos en banco": "ek-bench-dips.webp", "Press francés": "ek-lying-triceps-press-with-barbell.webp", "Hip thrust": "ek-bridging.webp", "Sentadilla goblet": "ek-pile-squat-with-dumbbell.webp", "Curl de bíceps con barra": "ek-biceps-curls-with-barbell.webp"};
+
   function apiDemo() {
     var sig = 100;
     var en30 = new Date(); en30.setDate(en30.getDate() + 30);
@@ -195,19 +199,24 @@
         ['Remo con barra', 'intermedio', 'Espalda', 4, '10', 90], ['Dominadas', 'dificil', 'Espalda', 4, '6-8', 120],
         ['Elevaciones laterales', 'facil', 'Hombro', 3, '15', 45], ['Curl martillo', 'facil', 'Bíceps', 3, '12', 45],
         ['Press francés', 'intermedio', 'Tríceps', 3, '10', 60], ['Plancha', 'facil', 'Core', 3, '30-40 s', 45],
-        ['Rueda abdominal', 'dificil', 'Core', 3, '8-10', 60], ['Burpees', 'intermedio', 'Cardio', 3, '10', 60]
-      ].map(function (x, i) { return { id: 500 + i, nombre: x[0], nivel: x[1], grupo: x[2], series: x[3], reps: x[4], descanso_seg: x[5], video: '', video_formato: 'vertical', notas: i === 1 ? 'Pecho arriba y rodillas hacia afuera.' : '' }; })
+        ['Rueda abdominal', 'dificil', 'Core', 3, '8-10', 60], ['Burpees', 'intermedio', 'Cardio', 3, '10', 60],
+        ['Peso muerto rumano', 'intermedio', 'Pierna', 3, '10', 90], ['Extensión de cuádriceps', 'facil', 'Pierna', 3, '15', 60], ['Gemelos de pie', 'facil', 'Pierna', 4, '15', 45],
+        ['Zancadas caminando', 'intermedio', 'Pierna', 3, '12 c/pierna', 60], ['Press militar con mancuernas', 'intermedio', 'Hombro', 3, '10', 90], ['Face pull', 'facil', 'Hombro', 3, '15', 45],
+        ['Dominadas asistidas', 'facil', 'Espalda', 3, '8', 90],
+        ['Curl de bíceps con barra', 'facil', 'Bíceps', 3, '10-12', 60]
+      ].map(function (x, i) { return { id: 500 + i, nombre: x[0], nivel: x[1], grupo: x[2], series: x[3], reps: x[4], descanso_seg: x[5], video: '', video_formato: 'vertical', imagen: EK_DEMO[x[0]] ? '../ejercicios/' + EK_DEMO[x[0]] : null, notas: i === 1 ? 'Pecho arriba y rodillas hacia afuera.' : x[0] === 'Curl de bíceps con barra' ? 'Codos pegados al cuerpo, sube sin balancearte.' : '' }; })
     };
     var plan = [
       ['Pierna', 1, [['Sentadilla con barra', 4, '10-12', 90, 'Baja con la espalda recta y el peso en los talones.'], ['Prensa 45°', 4, '12', 90, ''], ['Peso muerto rumano', 3, '10', 90, 'Rodillas apenas flectadas, baja la barra pegada a las piernas.'], ['Extensión de cuádriceps', 3, '15', 60, ''], ['Gemelos de pie', 4, '15', 45, '']]],
-      ['Torso', 3, [['Press banca', 4, '8-10', 120, ''], ['Remo con barra', 4, '10', 90, 'Lleva la barra al ombligo, no al pecho.'], ['Press militar con mancuernas', 3, '10', 90, ''], ['Jalón al pecho', 3, '12', 60, ''], ['Face pull', 3, '15', 45, '']]],
+      ['Torso', 3, [['Press banca', 4, '8-10', 120, ''], ['Remo con barra', 4, '10', 90, 'Lleva la barra al ombligo, no al pecho.'], ['Press militar con mancuernas', 3, '10', 90, ''], ['Jalón al pecho', 3, '12', 60, ''], ['Curl de bíceps con barra', 3, '10-12', 60, ''], ['Face pull', 3, '15', 45, '']]],
       ['Full body', 5, [['Hip thrust', 4, '10', 90, 'Aprieta arriba un segundo antes de bajar.'], ['Zancadas caminando', 3, '12 c/pierna', 60, ''], ['Dominadas asistidas', 3, '8', 90, ''], ['Plancha', 3, '40 s', 45, '']]]
     ];
     plan.forEach(function (p, i) {
       var dia = { id: ++sig, alumno_id: 'a1', nombre: p[0], dia_semana: p[1], orden: i };
       D.dias.push(dia);
       p[2].forEach(function (e, j) {
-        D.ejercicios.push({ id: ++sig, dia_id: dia.id, nombre: e[0], series: e[1], reps: e[2], descanso_seg: e[3], video: '', notas: e[4], orden: j });
+        var bl = D.biblioteca.find(function (b) { return b.nombre === e[0]; });
+        D.ejercicios.push({ id: ++sig, dia_id: dia.id, nombre: e[0], series: e[1], reps: e[2], descanso_seg: e[3], video: '', notas: e[4], orden: j, biblioteca_id: bl ? bl.id : null });
       });
     });
     var kgs = { 'Sentadilla con barra': 40, 'Prensa 45°': 90, 'Peso muerto rumano': 30, 'Press banca': 30, 'Remo con barra': 27.5, 'Hip thrust': 50 };
@@ -519,6 +528,20 @@
   }
   function ejListo(e) { return regsHoy(e.id).length >= e.series; }
 
+  // Cómo quedó cada día de la rutina esta semana (lunes a hoy), según la última vez que se entrenó:
+  // 'completo' = todos los ejercicios con sus series, 'medias' = se empezó pero quedó incompleto, '' = no se hizo
+  function estadoDia(d) {
+    var ejs = d.ejercicios || [];
+    if (!ejs.length) return '';
+    var lunes = haceDias(diaSemanaHoy() - 1), ids = {};
+    ejs.forEach(function (e) { ids[e.id] = true; });
+    var regs = S.regs.filter(function (r) { return ids[r.ejercicio_id] && r.fecha >= lunes; });
+    if (!regs.length) return '';
+    var f = regs.reduce(function (m, r) { return r.fecha > m ? r.fecha : m; }, '');
+    var completo = ejs.every(function (e) { return regs.filter(function (r) { return r.ejercicio_id === e.id && r.fecha === f; }).length >= e.series; });
+    return completo ? 'completo' : 'medias';
+  }
+
   // Estado de la mensualidad bajo el saludo (los coaches no tienen mensualidad)
   function lineaPlan(p) {
     if (p.rol === 'admin') return '';
@@ -547,8 +570,12 @@
       return;
     }
     html += '<div class="chips" role="group" aria-label="Días de la rutina">' + S.rutina.map(function (d) {
-      return '<button class="chip" type="button" data-dia="' + d.id + '" aria-pressed="' + (d.id === S.diaSel) + '">' + esc(d.nombre) +
-        (d.dia_semana ? '<small>' + DIAS_C[d.dia_semana] + '</small>' : '') + '</button>';
+      var est = estadoDia(d);
+      return '<button class="chip' + (est ? ' dia-' + est : '') + '" type="button" data-dia="' + d.id + '" aria-pressed="' + (d.id === S.diaSel) + '"' +
+        (est ? ' title="' + (est === 'completo' ? 'Rutina completa esta semana' : 'Rutina a medias esta semana') + '"' : '') + '>' +
+        (est === 'completo' ? ic('check') : '') + esc(d.nombre) +
+        (d.dia_semana ? '<small>' + DIAS_C[d.dia_semana] + '</small>' : '') +
+        (est ? '<span class="sr-only">' + (est === 'completo' ? ' (completa)' : ' (a medias)') + '</span>' : '') + '</button>';
     }).join('') + '</div>';
 
     var dia = S.rutina.find(function (d) { return d.id === S.diaSel; });
@@ -569,7 +596,7 @@
     var meta = e.series + ' × ' + esc(e.reps) + ' · descanso ' + descansoTxt(e.descanso_seg);
     var h = '<article class="ejercicio' + (abierto ? ' abierto' : '') + (listo ? ' listo' : '') + '" data-ej="' + e.id + '">' +
       '<button class="ej-cab" type="button" data-abrir="' + e.id + '" aria-expanded="' + abierto + '">' +
-      '<span class="ej-num">' + (listo ? ic('check') : (i + 1)) + '</span>' +
+      '<span class="ej-num">' + (listo ? ic('check') : (i + 1)) + '</span>' + (e.imagen ? miniatura(e.imagen, 'chica') : '') +
       '<span class="ej-info"><span class="ej-nombre">' + esc(e.nombre) + '</span><span class="ej-meta">' + meta + '</span></span>' +
       '<span class="ej-flecha">' + ic('abajo') + '</span></button>';
     if (abierto) {
@@ -577,6 +604,9 @@
       var tieneVideo = !!videoEmbed(e.video);
       var ver = S.verVideo === e.id;
       h += '<div class="ej-cuerpo">';
+      // Solo la miniatura junto al nombre; aquí va el crédito de la ilustración
+      if (/ejercicios\/ek-/.test(e.imagen || '')) h += '<p class="credito">Ilustración: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>, ' +
+        '<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a> (animada)</p>';
       if (tieneVideo || DEMO) {
         h += '<button class="boton boton-borde boton-chico ancho boton-video" type="button" data-video="' + e.id + '" aria-expanded="' + ver + '">' +
           ic('play') + (ver ? 'Ocultar video' : 'Ver cómo se hace') + '</button>';
@@ -979,6 +1009,11 @@
     });
   }
 
+  // Foto o GIF del ejercicio (o un recuadro vacío si aún no tiene)
+  function miniatura(src, clase) {
+    return '<span class="mini' + (clase ? ' ' + clase : '') + (src ? '' : ' vacia') + '" aria-hidden="true">' +
+      (src ? '<img src="' + esc(src) + '" alt="" loading="lazy">' : ic('foto')) + '</span>';
+  }
   function metaBib(b) {
     return '<span class="estado ' + NIVEL_CLASE[b.nivel] + '">' + NIVELES[b.nivel] + '</span> ' + esc(b.grupo) + ' · ' + b.series + ' × ' + esc(b.reps) +
       (b.video ? (videoEmbed(b.video) ? ' · con video' : ' · link no válido') : ' · sin video');
@@ -994,12 +1029,12 @@
     if (!items.length) { ul.innerHTML = '<li class="suave" style="padding:14px 4px">No hay ejercicios con ese filtro.</li>'; return; }
     ul.innerHTML = items.map(function (b) {
       if (pref === 'pk') {
-        return '<li><button class="alumno-fila" type="button" data-pick="' + b.id + '">' +
+        return '<li><button class="alumno-fila" type="button" data-pick="' + b.id + '">' + miniatura(b.imagen) +
           '<span class="ej-info"><span class="ej-nombre" style="font-size:15px">' + esc(b.nombre) + '</span><span class="ej-meta">' + metaBib(b) + '</span></span>' +
           '<span style="color:var(--acento);font-weight:700;font-size:24px;padding:0 6px" aria-hidden="true">+</span></button></li>';
       }
       if (BIB.edit === b.id) return '<li>' + formBib(b) + '</li>';
-      return '<li><button class="alumno-fila" type="button" data-bib-editar="' + b.id + '">' +
+      return '<li><button class="alumno-fila" type="button" data-bib-editar="' + b.id + '">' + miniatura(b.imagen) +
         '<span class="ej-info"><span class="ej-nombre" style="font-size:15px">' + esc(b.nombre) + '</span><span class="ej-meta">' + metaBib(b) + '</span></span>' +
         '<span class="ej-flecha">' + ic('editar') + '</span></button></li>';
     }).join('');
@@ -1081,7 +1116,14 @@
       '<div class="campo"><label for="b-grupo">Músculo</label><select id="b-grupo">' +
       grupos.map(function (g) { return '<option' + (x.grupo === g ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('') + '</select></div></div>' +
       '<p class="peq suave" style="margin:-4px 0 8px">Series, reps y descanso sugeridos (se pueden ajustar en cada rutina):</p>' +
-      camposSeries('b', x) + camposVideo('b', x) +
+      camposSeries('b', x) +
+      '<div class="campo"><span class="etiqueta">Foto o GIF (opcional)</span><div class="foto-bib">' + miniatura(x.imagen, 'grande') +
+      '<div class="foto-bib-botones"><label class="boton boton-borde boton-chico">' + ic('foto') + (x.imagen ? 'Cambiar' : 'Subir foto o GIF') +
+      '<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-foto-bib hidden></label>' +
+      (x.imagen ? '<button class="boton-texto boton-peligro" type="button" data-accion="bib-quitar-foto">Quitar</button>' : '') +
+      '<input type="hidden" id="b-imagen" value="' + esc(x.imagen || '') + '"></div></div>' +
+      '<p class="peq suave" style="margin:6px 0 0">Se ve en la biblioteca y arriba del ejercicio del alumno. Un GIF se mueve solo.</p></div>' +
+      camposVideo('b', x) +
       '<div class="campo"><label for="b-notas">Indicaciones de técnica (opcional)</label><textarea id="b-notas" maxlength="500" placeholder="Espalda recta, baja en 3 segundos">' + esc(x.notas || '') + '</textarea></div>' +
       '<div class="acciones"><button class="boton" type="submit">Guardar</button><button class="boton boton-borde" type="button" data-accion="bib-cancelar">Cancelar</button>' +
       (b ? '<button class="boton-texto boton-peligro" type="button" data-bib-borrar="' + b.id + '">Borrar</button>' : '') + '</div></form>';
@@ -1280,11 +1322,11 @@
   }
 
   // Achica la foto en el teléfono antes de subirla (máx. 1600 px, JPG)
-  function achicarFoto(file) {
+  function achicarFoto(file, maxLado) {
     return new Promise(function (ok, mal) {
       var img = new Image(), url = URL.createObjectURL(file);
       img.onload = function () {
-        var max = 1600, w = img.naturalWidth, h = img.naturalHeight, f = Math.min(1, max / Math.max(w, h));
+        var max = maxLado || 1600, w = img.naturalWidth, h = img.naturalHeight, f = Math.min(1, max / Math.max(w, h));
         var cv = document.createElement('canvas'); cv.width = Math.round(w * f); cv.height = Math.round(h * f);
         cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
         URL.revokeObjectURL(url);
@@ -1293,6 +1335,27 @@
       img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('Ese archivo no parece una foto. Usa JPG o PNG.')); };
       img.src = url;
     });
+  }
+
+  // Foto o GIF de la biblioteca: las fotos se achican; los GIF se suben tal cual para que sigan moviéndose
+  async function subirFotoBib(input) {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    var form = input.closest('form'), caja = form.querySelector('.foto-bib');
+    var animado = /gif|webp/.test(file.type);
+    if (animado && file.size > 5 * 1024 * 1024) return aviso('Ese GIF pesa más de 5 MB. Prueba con uno más corto o más chico.');
+    var btnG = form.querySelector('button[type=submit]');
+    caja.classList.add('subiendo'); btnG.disabled = true; btnG.textContent = 'Subiendo foto…';
+    try {
+      var blob = animado ? file : await achicarFoto(file, 900);
+      var ext = file.type === 'image/gif' ? 'gif' : file.type === 'image/webp' ? 'webp' : 'jpg';
+      var url = await api.subirFoto(blob, 'ejercicios/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext);
+      document.getElementById('b-imagen').value = url;
+      caja.querySelector('.mini').outerHTML = miniatura(url, 'grande');
+      caja.querySelector('label.boton').childNodes[1].nodeValue = 'Cambiar';
+      aviso('Lista. Toca Guardar para dejarla en el ejercicio.');
+    } catch (e) { aviso(errorTxt(e)); }
+    caja.classList.remove('subiendo'); btnG.disabled = false; btnG.textContent = 'Guardar';
   }
 
   async function subirFotoCampo(input) {
@@ -1462,6 +1525,12 @@
     }
     // pestaña biblioteca
     if (d.accion === 'bib-nuevo') { BIB.edit = 'nuevo'; renderBiblioteca(); window.scrollTo(0, 0); return document.getElementById('b-nombre').focus(); }
+    if (d.accion === 'bib-quitar-foto') {
+      var fq = t.closest('form'); document.getElementById('b-imagen').value = '';
+      fq.querySelector('.foto-bib .mini').outerHTML = miniatura(null, 'grande'); t.remove();
+      fq.querySelector('.foto-bib label.boton').childNodes[1].nodeValue = 'Subir foto o GIF';
+      return aviso('Foto quitada. Toca Guardar para confirmar.');
+    }
     if (d.accion === 'bib-cancelar') { var era = BIB.edit; BIB.edit = null; return era === 'nuevo' ? renderBiblioteca() : pintarBib('bib'); }
     if (d.bibEditar) { BIB.edit = +d.bibEditar; if (document.querySelector('[data-form-bib="nuevo"]')) renderBiblioteca(); else pintarBib('bib'); var fb = document.getElementById('b-nombre'); if (fb) fb.focus(); return; }
     // grupos musculares
@@ -1522,6 +1591,7 @@
 
   app.addEventListener('change', function (ev) {
     if (ev.target.dataset && ev.target.dataset.foto) { subirFotoCampo(ev.target); return; }
+    if (ev.target.hasAttribute && ev.target.hasAttribute('data-foto-bib')) { subirFotoBib(ev.target); return; }
     if (ev.target.id === 'p-sexo') {
       var Ps = S.profe, nuevoSx = ev.target.value || null;
       api.actualizarPerfil(Ps.sel.id, { sexo: nuevoSx }).then(function (n) {
@@ -1627,7 +1697,8 @@
         nombre: bn, nivel: document.getElementById('b-nivel').value, grupo: document.getElementById('b-grupo').value,
         series: bs, reps: br, descanso_seg: +document.getElementById('b-desc').value,
         video: document.getElementById('b-video').value.trim() || null, video_formato: document.getElementById('b-formato').value,
-        notas: document.getElementById('b-notas').value.trim() || null
+        notas: document.getElementById('b-notas').value.trim() || null,
+        imagen: document.getElementById('b-imagen').value || null
       };
       if (f.dataset.formBib !== 'nuevo') bb.id = +f.dataset.formBib;
       var sb2 = f.querySelector('button[type=submit]'); sb2.disabled = true; sb2.textContent = 'Guardando…';
