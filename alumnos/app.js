@@ -53,6 +53,7 @@
     foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/>',
     alerta: '<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18v.5"/>',
     calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    buscar: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
     mensaje: '<path d="M4 5h16v11H9l-5 4z"/>',
     camara: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'
   };
@@ -1284,7 +1285,7 @@
     x = x || { nombre: '', series: 3, reps: '10', descanso_seg: 60, video: '', video_formato: 'vertical', notas: '' };
     return '<form class="form-ej" data-form-ej="' + (x.id || 'nuevo') + '" data-dia="' + diaId + '">' +
       '<div class="campo"><label for="e-nombre">Ejercicio</label><input id="e-nombre" required maxlength="80" placeholder="Sentadilla con barra" value="' + esc(x.nombre) + '"></div>' +
-      camposSeries('e', x) + camposVideo('e', x) +
+      camposSeries('e', x) + campoImagen('e', x.imagen, 'Se ve al lado del nombre del ejercicio.') + camposVideo('e', x) +
       '<div class="campo"><label for="e-notas">Indicaciones (opcional)</label><textarea id="e-notas" maxlength="500" placeholder="Baja lento, 3 segundos">' + esc(x.notas || '') + '</textarea></div>' +
       '<div class="acciones"><button class="boton" type="submit">Guardar ejercicio</button><button class="boton boton-borde" type="button" data-accion="cancelar">Cancelar</button></div></form>';
   }
@@ -1443,12 +1444,7 @@
       grupos.map(function (g) { return '<option' + (x.grupo === g ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('') + '</select></div></div>' +
       '<p class="peq suave" style="margin:-4px 0 8px">Series, reps y descanso sugeridos (se pueden ajustar en cada rutina):</p>' +
       camposSeries('b', x) +
-      '<div class="campo"><span class="etiqueta">Foto o GIF (opcional)</span><div class="foto-bib">' + miniatura(x.imagen, 'grande') +
-      '<div class="foto-bib-botones"><label class="boton boton-borde boton-chico">' + ic('foto') + (x.imagen ? 'Cambiar' : 'Subir foto o GIF') +
-      '<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-foto-bib hidden></label>' +
-      (x.imagen ? '<button class="boton-texto boton-peligro" type="button" data-accion="bib-quitar-foto">Quitar</button>' : '') +
-      '<input type="hidden" id="b-imagen" value="' + esc(x.imagen || '') + '"></div></div>' +
-      '<p class="peq suave" style="margin:6px 0 0">Se ve en la biblioteca y arriba del ejercicio del alumno. Un GIF se mueve solo.</p></div>' +
+      campoImagen('b', x.imagen, 'Se ve en la biblioteca y al lado del ejercicio en la rutina. Un GIF se mueve solo.') +
       camposVideo('b', x) +
       '<div class="campo"><label for="b-notas">Indicaciones de técnica (opcional)</label><textarea id="b-notas" maxlength="500" placeholder="Espalda recta, baja en 3 segundos">' + esc(x.notas || '') + '</textarea></div>' +
       '<div class="acciones"><button class="boton" type="submit">Guardar</button><button class="boton boton-borde" type="button" data-accion="bib-cancelar">Cancelar</button>' +
@@ -1663,26 +1659,81 @@
     });
   }
 
-  // Foto o GIF de la biblioteca: las fotos se achican; los GIF se suben tal cual para que sigan moviéndose
+  // ---------- Campo "Foto o GIF" con buscador de dibujos (biblioteca: pref 'b'; ejercicio escrito a mano: pref 'e') ----------
+  var DIB_BASE = '../ejercicios/', DIB_GUARDAR = '/ejercicios/', DIB_INDICE = null;
+  function campoImagen(pref, img, ayuda) {
+    return '<div class="campo"><span class="etiqueta">Foto o dibujo (opcional)</span><div class="foto-bib" data-img-pref="' + pref + '">' + miniatura(img, 'grande') +
+      '<div class="foto-bib-botones"><button class="boton boton-chico" type="button" data-buscar-dibujo="' + pref + '">' + ic('buscar') + 'Buscar dibujo</button>' +
+      '<label class="boton boton-borde boton-chico">' + ic('foto') + 'Subir foto o GIF<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-foto-bib data-pref="' + pref + '" hidden></label>' +
+      '<button class="boton-texto boton-peligro' + (img ? '' : ' oculto') + '" type="button" data-quitar-img="' + pref + '">Quitar</button>' +
+      '<input type="hidden" id="' + pref + '-imagen" value="' + esc(img || '') + '"></div></div>' +
+      '<p class="peq suave" style="margin:6px 0 0">' + ayuda + '</p></div>';
+  }
+  function ponerImagen(pref, url) {
+    document.getElementById(pref + '-imagen').value = url || '';
+    var caja = document.querySelector('[data-img-pref="' + pref + '"]');
+    caja.querySelector('.mini').outerHTML = miniatura(url, 'grande');
+    caja.querySelector('[data-quitar-img]').classList.toggle('oculto', !url);
+  }
+  function dibujoNorm(t) { return (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function buscarDibujos(q) {
+    var toks = dibujoNorm(q).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 2 && ['de', 'la', 'el', 'en', 'con', 'a', 'al', 'y', 'los', 'las', 'del'].indexOf(w) < 0; })
+      .map(function (w) { return w.length > 4 ? w.replace(/(es|s)$/, '') : w; });
+    if (!toks.length) return DIB_INDICE.slice(0, 24);
+    return DIB_INDICE.map(function (it) {
+      var pal = it.t.split(' '), sc = 0;
+      toks.forEach(function (w) { if (pal.some(function (p) { return p.indexOf(w) === 0; })) sc += 1; });
+      return { it: it, sc: sc };
+    }).filter(function (x) { return x.sc > 0; }).sort(function (a, b) { return b.sc - a.sc || a.it.t.length - b.it.t.length; })
+      .slice(0, 30).map(function (x) { return x.it; });
+  }
+  async function abrirBuscadorDibujos(pref) {
+    try { if (!DIB_INDICE) DIB_INDICE = await fetch(DIB_BASE + 'indice.json').then(function (r) { if (!r.ok) throw new Error(); return r.json(); }); }
+    catch (e) { return aviso('No se pudieron cargar los dibujos. Revisa tu conexión.'); }
+    var nombreIn = document.getElementById(pref + '-nombre');
+    var m = document.createElement('div'); m.className = 'modal'; m.id = 'dib-modal';
+    m.innerHTML = '<div class="modal-caja" role="dialog" aria-modal="true" aria-labelledby="dib-tit"><div class="modal-cab"><h2 id="dib-tit">Buscar dibujo</h2>' +
+      '<button class="icono" type="button" data-dib-cerrar aria-label="Cerrar">✕</button></div>' +
+      '<input type="search" id="dib-q" placeholder="Ej: dominada, sentadilla, curl martillo" value="' + esc(nombreIn ? nombreIn.value : '') + '" autocomplete="off">' +
+      '<p class="peq suave" id="dib-info" style="margin:8px 0 10px"></p><div class="dib-grid" id="dib-grid"></div></div>';
+    document.body.appendChild(m); document.body.style.overflow = 'hidden';
+    var pintar = function () {
+      var res = buscarDibujos(document.getElementById('dib-q').value);
+      document.getElementById('dib-info').textContent = res.length ? 'Toca el que más se parezca.' : 'No encontré parecidos. Prueba con otra palabra (por ejemplo "remo", "press", "dominada").';
+      document.getElementById('dib-grid').innerHTML = res.map(function (it) {
+        return '<button type="button" class="dib-op" data-dib="' + esc(it.f) + '" title="' + esc(it.t.split(' ').slice(0, 6).join(' ')) + '"><img src="' + DIB_BASE + esc(it.f) + '" alt="" loading="lazy"></button>';
+      }).join('');
+    };
+    var cerrar = function () { m.remove(); document.body.style.overflow = ''; };
+    var tmr;
+    m.addEventListener('input', function () { clearTimeout(tmr); tmr = setTimeout(pintar, 150); });
+    m.addEventListener('click', function (ev) {
+      if (ev.target === m || ev.target.closest('[data-dib-cerrar]')) return cerrar();
+      var b = ev.target.closest('[data-dib]');
+      if (b) { ponerImagen(pref, DIB_GUARDAR + b.dataset.dib); cerrar(); aviso('Dibujo puesto. Toca Guardar para dejarlo.'); }
+    });
+    pintar();
+  }
+
+  // Foto o GIF propio: las fotos se achican; los GIF se suben tal cual para que sigan moviéndose
   async function subirFotoBib(input) {
     var file = input.files && input.files[0];
     if (!file) return;
-    var form = input.closest('form'), caja = form.querySelector('.foto-bib');
+    var pref = input.dataset.pref || 'b', form = input.closest('form'), caja = form.querySelector('.foto-bib');
     var animado = /gif|webp/.test(file.type);
     if (animado && file.size > 5 * 1024 * 1024) return aviso('Ese GIF pesa más de 5 MB. Prueba con uno más corto o más chico.');
-    var btnG = form.querySelector('button[type=submit]');
+    var btnG = form.querySelector('button[type=submit]'), txtG = btnG.textContent;
     caja.classList.add('subiendo'); btnG.disabled = true; btnG.textContent = 'Subiendo foto…';
     try {
       var blob = animado ? file : await achicarFoto(file, 900);
       var ext = file.type === 'image/gif' ? 'gif' : file.type === 'image/webp' ? 'webp' : 'jpg';
       var url = await api.subirFoto(blob, 'ejercicios/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext);
-      document.getElementById('b-imagen').value = url;
-      caja.querySelector('.mini').outerHTML = miniatura(url, 'grande');
-      caja.querySelector('label.boton').childNodes[1].nodeValue = 'Cambiar';
+      ponerImagen(pref, url);
       aviso('Lista. Toca Guardar para dejarla en el ejercicio.');
     } catch (e) { aviso(errorTxt(e)); }
-    caja.classList.remove('subiendo'); btnG.disabled = false; btnG.textContent = 'Guardar';
+    caja.classList.remove('subiendo'); btnG.disabled = false; btnG.textContent = txtG;
   }
+
 
   async function subirFotoDia(input) {
     var file = input.files && input.files[0];
@@ -1922,12 +1973,8 @@
     }
     // pestaña biblioteca
     if (d.accion === 'bib-nuevo') { BIB.edit = 'nuevo'; renderBiblioteca(); window.scrollTo(0, 0); return document.getElementById('b-nombre').focus(); }
-    if (d.accion === 'bib-quitar-foto') {
-      var fq = t.closest('form'); document.getElementById('b-imagen').value = '';
-      fq.querySelector('.foto-bib .mini').outerHTML = miniatura(null, 'grande'); t.remove();
-      fq.querySelector('.foto-bib label.boton').childNodes[1].nodeValue = 'Subir foto o GIF';
-      return aviso('Foto quitada. Toca Guardar para confirmar.');
-    }
+    if (d.buscarDibujo) return abrirBuscadorDibujos(d.buscarDibujo);
+    if (d.quitarImg) { ponerImagen(d.quitarImg, null); return aviso('Imagen quitada. Toca Guardar para confirmar.'); }
     if (d.accion === 'bib-cancelar') { var era = BIB.edit; BIB.edit = null; return era === 'nuevo' ? renderBiblioteca() : pintarBib('bib'); }
     if (d.bibEditar) { BIB.edit = +d.bibEditar; if (document.querySelector('[data-form-bib="nuevo"]')) renderBiblioteca(); else pintarBib('bib'); var fb = document.getElementById('b-nombre'); if (fb) fb.focus(); return; }
     // grupos musculares
@@ -2125,7 +2172,8 @@
         descanso_seg: +document.getElementById('e-desc').value,
         video: document.getElementById('e-video').value.trim() || null,
         video_formato: document.getElementById('e-formato').value,
-        notas: document.getElementById('e-notas').value.trim() || null
+        notas: document.getElementById('e-notas').value.trim() || null,
+        imagen: document.getElementById('e-imagen').value || null
       };
       if (f.dataset.formEj === 'nuevo') {
         var dEj = P.rutina.find(function (x) { return x.id === +f.dataset.dia; });

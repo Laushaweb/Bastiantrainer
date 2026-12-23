@@ -348,3 +348,6 @@ create policy "sugerencias marcar admin" on public.sugerencias for update to aut
 create policy "sugerencias borrar admin" on public.sugerencias for delete to authenticated using (public.es_admin());
 revoke update on public.sugerencias from anon, authenticated;
 grant update (leida) on public.sugerencias to authenticated;
+
+-- dibujo o foto propia de un ejercicio escrito a mano en una rutina
+alter table public.ejercicios add column if not exists imagen text check (imagen is null or length(imagen) <= 500);
