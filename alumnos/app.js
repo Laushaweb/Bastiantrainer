@@ -51,7 +51,9 @@
     editar: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>', borrar: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
     volver: '<path d="M15 6l-6 6 6 6"/>', play: '<path d="M8 5v14l11-7z"/>', whatsapp: '<path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3L3 21z"/>',
     foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/>',
-    alerta: '<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18v.5"/>'
+    alerta: '<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18v.5"/>',
+    calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    camara: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'
   };
   function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICONOS[n] + '</svg>'; }
 
@@ -220,11 +222,34 @@
         D.ejercicios.push({ id: ++sig, dia_id: dia.id, nombre: e[0], series: e[1], reps: e[2], descanso_seg: e[3], video: '', notas: e[4], orden: j, biblioteca_id: bl ? bl.id : null });
       });
     });
-    var kgs = { 'Sentadilla con barra': 40, 'Prensa 45°': 90, 'Peso muerto rumano': 30, 'Press banca': 30, 'Remo con barra': 27.5, 'Hip thrust': 50 };
-    D.ejercicios.forEach(function (e) {
-      if (!kgs[e.nombre]) return;
-      for (var s = 1; s <= e.series; s++) D.registros.push({ id: ++sig, alumno_id: 'a1', ejercicio_id: e.id, fecha: haceDias(7), serie: s, kg: kgs[e.nombre], reps: Math.max(6, (primerNumero(e.reps) || 10) - (s > 2 ? 1 : 0)) });
+    var kgs = { 'Sentadilla con barra': 40, 'Prensa 45°': 90, 'Peso muerto rumano': 30, 'Press banca': 30, 'Remo con barra': 27.5, 'Hip thrust': 50, 'Zancadas caminando': 10, 'Jalón al pecho': 35, 'Curl de bíceps con barra': 15 };
+    // Historial de Camila: 4 semanas atrás, con días completos, a medias y uno sin hacer
+    var lunesHoy = haceDias(diaSemanaHoy() - 1), fechasDemo = {};
+    function masDias(f, n) { var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return fechaLocal(d); }
+    var plan = { 1: { 3: 'medias' }, 2: { 2: 'medias' }, 3: { 2: 'no' }, 4: {} };   // semana -> {orden del día: estado}
+    [1, 2, 3, 4].forEach(function (w) {
+      D.dias.filter(function (d) { return d.alumno_id === 'a1' && d.dia_semana; }).forEach(function (dia, k) {
+        var est = plan[w][k + 1] || 'completo';
+        if (est === 'no') return;
+        var f = masDias(lunesHoy, -7 * w + dia.dia_semana - 1);
+        fechasDemo[w + '-' + (k + 1)] = f;
+        D.ejercicios.filter(function (e) { return e.dia_id === dia.id; }).forEach(function (e, j) {
+          if (est === 'medias' && j >= 2) return;
+          var base = kgs[e.nombre] || 12;
+          for (var s = 1; s <= e.series; s++) D.registros.push({ id: ++sig, alumno_id: 'a1', ejercicio_id: e.id, fecha: f, serie: s,
+            kg: Math.max(2.5, base - (w - 1) * 2.5), reps: Math.max(6, (primerNumero(e.reps) || 10) - (s > 2 ? 1 : 0)) });
+        });
+      });
     });
+    var FB = '../';
+    D.fotos = [
+      { id: 1, alumno_id: 'a1', fecha: fechasDemo['1-1'], url: FB + 'fotos/logro-1.jpg', estado: 'aprobada' },
+      { id: 2, alumno_id: 'a1', fecha: fechasDemo['2-3'], url: FB + 'fotos/grupo-2.jpg', estado: 'pendiente' },
+      { id: 3, alumno_id: 'a1', fecha: fechasDemo['3-1'], url: FB + 'fotos/entrenamiento.jpg', estado: 'privada' },
+      { id: 4, alumno_id: 'a2', fecha: haceDias(2), url: FB + 'fotos/logro-3.jpg', estado: 'pendiente' }
+    ].concat(['grupo-1.jpg', 'logro-2.jpg', 'grupo-3.jpg', 'clases-grupales.jpg', '../individual.jpg', '../digital.jpg'].map(function (n, i) {
+      return { id: 10 + i, alumno_id: 'otro' + i, fecha: haceDias(3 + i * 2), url: FB + (n.indexOf('../') === 0 ? n.slice(3) : 'fotos/' + n), estado: 'aprobada' };
+    }));
     var yo = null;
     function copia(x) { return JSON.parse(JSON.stringify(x)); }
     function res(x) { return new Promise(function (r) { setTimeout(function () { r(copia(x)); }, 120); }); }
@@ -277,6 +302,15 @@
         });
       },
       guardarPagina: function (c) { D.pagina = { contenido: copia(c), actualizado: new Date().toISOString() }; return res(D.pagina); },
+      // Fotos del día: 'pendiente' (espera al profe), 'aprobada' (sale en el inicio), 'privada' (solo el alumno)
+      fotosDe: function (aid) { return res(D.fotos.filter(function (f) { return f.alumno_id === aid; })); },
+      fotosTodas: function () { return res(D.fotos.slice().sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; })); },
+      subirFotoDia: function (aid, fecha, blob, publica) {
+        D.fotos = D.fotos.filter(function (f) { return !(f.alumno_id === aid && f.fecha === fecha); });
+        return guardar('fotos', { alumno_id: aid, fecha: fecha, url: URL.createObjectURL(blob), estado: publica ? 'pendiente' : 'privada' });
+      },
+      borrarFotoDia: function (id) { D.fotos = D.fotos.filter(function (f) { return f.id !== id; }); return res(null); },
+      revisarFoto: function (id, estado) { return guardar('fotos', { id: id, estado: estado }); },
       biblioteca: function () { return res(D.biblioteca.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre); })); },
       guardarBiblioteca: function (b) { return guardar('biblioteca', b); },
       borrarBiblioteca: function (id) {
@@ -508,8 +542,8 @@
   //  Vista del alumno
   // =====================================================================
   async function cargarRutina() {
-    var r = await Promise.all([api.rutina(S.alumno.id), api.registros(S.alumno.id, haceDias(120))]);
-    S.rutina = r[0]; S.regs = r[1];
+    var r = await Promise.all([api.rutina(S.alumno.id), api.registros(S.alumno.id, haceDias(120)), api.fotosDe ? api.fotosDe(S.alumno.id) : []]);
+    S.rutina = r[0]; S.regs = r[1]; S.fotos = r[2] || [];
     if (!S.rutina.some(function (d) { return d.id === S.diaSel; })) {
       var dh = diaSemanaHoy();
       var d = S.rutina.find(function (x) { return x.dia_semana === dh; }) || S.rutina[0];
@@ -543,6 +577,59 @@
     return completo ? 'completo' : 'medias';
   }
 
+  // ---------- Historial del alumno: calendario por mes, detalle del día y su foto ----------
+  var ESTADO_FOTO = { pendiente: 'Esperando que el profe la apruebe para la página', aprobada: 'Aparece en la página del profe', privada: 'Solo la ves tú' };
+  var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  function sesionDelDia(f) {
+    var regs = S.regs.filter(function (r) { return r.fecha === f; });
+    if (!regs.length) return null;
+    var mejor = null;
+    S.rutina.forEach(function (d) {
+      var ids = {}; d.ejercicios.forEach(function (e) { ids[e.id] = true; });
+      var n = regs.filter(function (r) { return ids[r.ejercicio_id]; }).length;
+      if (n && (!mejor || n > mejor.n)) mejor = { dia: d, n: n };
+    });
+    if (!mejor) return null;
+    var completo = mejor.dia.ejercicios.every(function (e) { return regs.filter(function (r) { return r.ejercicio_id === e.id; }).length >= e.series; });
+    return { dia: mejor.dia, regs: regs, estado: completo ? 'completo' : 'medias' };
+  }
+  function historialHtml() {
+    var m = S.histMes || hoy().slice(0, 7), y = +m.slice(0, 4), mo = +m.slice(5, 7);
+    var primero = new Date(y, mo - 1, 1), dias = new Date(y, mo, 0).getDate(), vacios = (primero.getDay() + 6) % 7;
+    var h = '<div class="hist-cab"><button class="boton-texto" type="button" data-accion="cerrar-historial" style="color:var(--acento)">‹ Volver a mi rutina</button></div>' +
+      '<section class="seccion" style="margin-top:8px"><div class="mes-nav"><button class="icono" type="button" data-mes="-1" aria-label="Mes anterior">‹</button>' +
+      '<h3 style="margin:0">' + MESES[mo - 1] + ' ' + y + '</h3><button class="icono" type="button" data-mes="1" aria-label="Mes siguiente"' + (m >= hoy().slice(0, 7) ? ' disabled' : '') + '>›</button></div>' +
+      '<div class="cal">' + ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(function (x) { return '<span class="cal-dow">' + x + '</span>'; }).join('');
+    for (var v = 0; v < vacios; v++) h += '<span></span>';
+    for (var i = 1; i <= dias; i++) {
+      var f = m + '-' + (i < 10 ? '0' : '') + i, ses = sesionDelDia(f), foto = (S.fotos || []).some(function (x) { return x.fecha === f; });
+      var cls = 'cal-dia' + (ses ? ' dia-' + ses.estado : '') + (f === hoy() ? ' hoy' : '') + (f === S.histSel ? ' sel' : '');
+      h += '<button type="button" class="' + cls + '" data-hdia="' + f + '"' + (f > hoy() ? ' disabled' : '') + ' aria-label="' + i + ' de ' + MESES[mo - 1] +
+        (ses ? (ses.estado === 'completo' ? ', rutina completa' : ', rutina a medias') : '') + (foto ? ', con foto' : '') + '">' + i + (foto ? '<span class="cal-foto"></span>' : '') + '</button>';
+    }
+    h += '</div><p class="peq suave cal-ley"><span class="ley completo"></span>Completa <span class="ley medias"></span>A medias <span class="cal-foto ley-foto"></span>Con foto</p></section>';
+    if (S.histSel) h += detalleDiaHtml(S.histSel);
+    return h;
+  }
+  function detalleDiaHtml(f) {
+    var ses = sesionDelDia(f), foto = (S.fotos || []).find(function (x) { return x.fecha === f; });
+    var d = new Date(f + 'T12:00:00');
+    var h = '<section class="seccion detalle-dia"><h3>' + esc(DIAS[((d.getDay() + 6) % 7) + 1]) + ' ' + esc(fmtFecha(f)) + '</h3>';
+    if (!ses && !foto) return h + '<p class="suave">Ese día no anotaste entrenamiento.</p></section>';
+    if (ses) {
+      h += '<p class="suave" style="margin:-4px 0 12px">' + esc(ses.dia.nombre) + ' · ' + (ses.estado === 'completo' ? 'completa' : 'a medias') + '</p><ul class="hist-ejs">';
+      ses.dia.ejercicios.forEach(function (e) {
+        var rs = ses.regs.filter(function (r) { return r.ejercicio_id === e.id; }).sort(function (a, b) { return a.serie - b.serie; });
+        h += '<li><span class="ej-nombre" style="font-size:15px">' + esc(e.nombre) + '</span><span class="ej-meta">' +
+          (rs.length ? rs.map(function (x) { return fmtKg(x.kg) + ' kg × ' + (x.reps == null ? '–' : x.reps); }).join(' · ') : 'No lo hiciste') + '</span></li>';
+      });
+      h += '</ul>';
+    }
+    if (foto) h += '<figure class="hist-foto"><img src="' + esc(foto.url) + '" alt="Tu foto de ese día"><figcaption>' + ESTADO_FOTO[foto.estado] +
+      '<button class="boton-texto boton-peligro" type="button" data-borrar-foto="' + foto.id + '">Borrar foto</button></figcaption></figure>';
+    return h + '</section>';
+  }
+
   // Estado de la mensualidad bajo el saludo (los coaches no tienen mensualidad)
   function lineaPlan(p) {
     if (p.rol === 'admin') return '';
@@ -565,6 +652,8 @@
     html += '<div class="saludo"><p class="suave peq" style="margin:0">' + esc(DIAS[diaSemanaHoy()]) + ' ' + esc(fmtFecha(hoy())) + '</p>' +
       '<h1 class="display">' + (S.previa ? 'Rutina de ' : 'Vamos, ') + esc(nombre) + '</h1>' +
       lineaPlan(S.alumno) + '</div>';
+    if (S.historial) { app.innerHTML = html + historialHtml(); return; }
+    if (api.fotosDe && S.rutina.length) html += '<button class="boton boton-borde boton-chico btn-historial" type="button" data-accion="historial">' + ic('calendario') + 'Mi historial</button>';
 
     if (!S.rutina.length) {
       app.innerHTML = html + '<div class="vacio tarjeta" style="margin-top:20px"><p style="margin:0">El profe todavía no carga tu rutina. Vuelve a revisar pronto.</p></div>';
@@ -587,7 +676,18 @@
       '<div class="progreso"><div style="width:' + (ejs.length ? Math.round(listos / ejs.length * 100) : 0) + '%"></div></div>';
     if (!ejs.length) html += '<p class="suave">Este día aún no tiene ejercicios.</p>';
     html += ejs.map(function (e, i) { return tarjetaEjercicio(e, i); }).join('');
-    if (ejs.length && listos === ejs.length) html += '<div class="vacio"><h2 class="display" style="font-size:30px">Rutina lista</h2><p class="suave">Buen trabajo. Nos vemos en la próxima.</p></div>';
+    if (ejs.length && listos === ejs.length) {
+      var fotoHoy = (S.fotos || []).find(function (f) { return f.fecha === hoy(); });
+      html += '<div class="vacio"><h2 class="display" style="font-size:30px">Rutina lista</h2><p class="suave">Buen trabajo. Nos vemos en la próxima.</p>';
+      if (api.fotosDe && !S.previa) {
+        if (fotoHoy) html += '<div class="foto-hoy"><img src="' + esc(fotoHoy.url) + '" alt="Tu foto de hoy"><div><strong>Foto de hoy guardada</strong><p class="peq suave">' + ESTADO_FOTO[fotoHoy.estado] + '</p>' +
+          '<button class="boton-texto" type="button" data-accion="historial" style="color:var(--acento)">Verla en mi historial</button></div></div>';
+        else html += '<div class="subir-foto"><label class="boton">' + ic('camara') + 'Sácate una foto del día<input type="file" accept="image/*" data-foto-dia hidden></label>' +
+          '<label class="check-linea"><input type="checkbox" id="foto-publica"> Que pueda aparecer en la página del profe</label>' +
+          '<p class="peq suave" style="margin:6px 0 0">Si la marcas, el profe la revisa antes. Evita que salgan otras personas sin su permiso.</p></div>';
+      }
+      html += '</div>';
+    }
     app.innerHTML = html;
   }
 
@@ -774,9 +874,31 @@
         return '<button class="chip" type="button" data-filtro="' + f[0] + '" aria-pressed="' + (P.filtro === f[0]) + '">' + f[1] + '<small>' + cuenta[f[0]] + '</small></button>';
       }).join('') + '</div>' +
       '<div class="campo"><label for="buscar" class="oculto">Buscar alumno</label><input id="buscar" type="search" placeholder="Buscar por nombre, correo o teléfono" value="' + esc(P.busqueda) + '"></div>' +
+      '<div id="fotos-panel"></div>' +
       '<ul class="lista" id="lista-alumnos"></ul>' +
       (cuenta.pendiente ? '' : '<p class="peq suave" style="margin-top:20px">Los alumnos crean su cuenta en esta misma página y aparecen aquí como pendientes para que los actives.</p>');
     pintarLista();
+    if (api.fotosTodas) api.fotosTodas().then(function (fs) { P.fotos = fs; pintarFotosPanel(); });
+  }
+
+  function pintarFotosPanel() {
+    var P = S.profe, el = document.getElementById('fotos-panel');
+    if (!el || !P.fotos) return;
+    var pend = P.fotos.filter(function (f) { return f.estado === 'pendiente'; }), apr = P.fotos.filter(function (f) { return f.estado === 'aprobada'; });
+    var nombre = function (id) { var a = P.alumnos.find(function (x) { return x.id === id; }); return a ? a.nombre.split(' ')[0] : 'Alumno'; };
+    var h = '<div class="tarjeta fotos-tarjeta">';
+    if (pend.length) {
+      h += '<h3 style="margin:0 0 4px">Fotos por aprobar <span class="estado pendiente">' + pend.length + '</span></h3><p class="peq suave" style="margin:0 0 12px">Las que apruebes salen en el inicio de la página.</p><div class="fotos-pend">';
+      pend.forEach(function (f) {
+        h += '<div class="foto-pend"><img src="' + esc(f.url) + '" alt="Foto de ' + esc(nombre(f.alumno_id)) + '"><span class="peq suave">' + esc(nombre(f.alumno_id)) + ' · ' + esc(fmtFecha(f.fecha)) + '</span>' +
+          '<div class="foto-acc"><button class="boton boton-chico" type="button" data-foto-ok="' + f.id + '">Aprobar</button><button class="boton-texto" type="button" data-foto-no="' + f.id + '">No mostrar</button></div></div>';
+      });
+      h += '</div>';
+    } else h += '<h3 style="margin:0 0 4px">Fotos de alumnos</h3><p class="peq suave" style="margin:0">No hay fotos nuevas por aprobar.</p>';
+    h += '<button class="boton-texto" type="button" data-accion="ver-mosaico" style="color:var(--acento);margin-top:10px">' + (P.verMosaico ? 'Ocultar' : 'Ver') + ' cómo se ve en el inicio (' + apr.length + ')</button>';
+    if (P.verMosaico) h += '<div class="mosaico">' + apr.map(function (f) { return '<img src="' + esc(f.url) + '" alt="" loading="lazy">'; }).join('') + '</div>' +
+      '<p class="peq suave" style="margin:6px 0 0">Así quedaría al final de la página de inicio: solo las fotos, las más nuevas primero.</p>';
+    el.innerHTML = h + '</div>';
   }
 
   function pintarLista() {
@@ -1366,6 +1488,20 @@
     caja.classList.remove('subiendo'); btnG.disabled = false; btnG.textContent = 'Guardar';
   }
 
+  async function subirFotoDia(input) {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    var caja = input.closest('.subir-foto'), publica = document.getElementById('foto-publica').checked;
+    caja.classList.add('subiendo');
+    try {
+      var blob = await achicarFoto(file, 1080);
+      var f = await api.subirFotoDia(S.alumno.id, hoy(), blob, publica);
+      S.fotos = (S.fotos || []).filter(function (x) { return x.fecha !== hoy(); }); S.fotos.push(f);
+      aviso(publica ? 'Foto guardada. El profe la revisa para la página.' : 'Foto guardada en tu historial.');
+      renderAlumno();
+    } catch (e) { aviso(errorTxt(e)); caja.classList.remove('subiendo'); }
+  }
+
   async function subirFotoCampo(input) {
     var file = input.files && input.files[0];
     if (!file) return;
@@ -1400,6 +1536,35 @@
     if (d.demo) { var u = await api.demoEntrar(d.demo); return iniciar(u); }
     if (d.modo) return renderLogin(d.modo);
     if (d.accion === 'recargar') { var us = await api.sesion(); return us ? iniciar(us) : renderLogin(); }
+
+    // historial y fotos del alumno
+    if (d.accion === 'historial') { S.historial = true; S.histMes = hoy().slice(0, 7); S.histSel = null; renderAlumno(); return scrollTo(0, 0); }
+    if (d.accion === 'cerrar-historial') { S.historial = false; return renderAlumno(); }
+    if (d.mes) {
+      var mm = new Date((S.histMes || hoy().slice(0, 7)) + '-15T12:00:00'); mm.setMonth(mm.getMonth() + +d.mes);
+      S.histMes = fechaLocal(mm).slice(0, 7); S.histSel = null; return renderAlumno();
+    }
+    if (d.hdia) {
+      S.histSel = S.histSel === d.hdia ? null : d.hdia; renderAlumno();
+      var dd = app.querySelector('.detalle-dia'); if (dd) dd.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    if (d.borrarFoto) {
+      if (!confirmar(t, 'Toca de nuevo para borrar la foto')) return;
+      try { await api.borrarFotoDia(+d.borrarFoto); S.fotos = S.fotos.filter(function (f) { return f.id !== +d.borrarFoto; }); aviso('Foto borrada'); renderAlumno(); }
+      catch (e) { aviso(errorTxt(e)); }
+      return;
+    }
+    if (d.fotoOk || d.fotoNo) {
+      var idF = +(d.fotoOk || d.fotoNo);
+      try {
+        await api.revisarFoto(idF, d.fotoOk ? 'aprobada' : 'privada');
+        P.fotos.forEach(function (f) { if (f.id === idF) f.estado = d.fotoOk ? 'aprobada' : 'privada'; });
+        aviso(d.fotoOk ? 'Aprobada: ya sale en el inicio' : 'Listo, no se mostrará'); pintarFotosPanel();
+      } catch (e) { aviso(errorTxt(e)); }
+      return;
+    }
+    if (d.accion === 'ver-mosaico') { P.verMosaico = !P.verMosaico; return pintarFotosPanel(); }
 
     // alumno
     if (d.dia) { S.diaSel = +d.dia; S.abierto = null; S.verVideo = null; return renderAlumno(); }
@@ -1605,6 +1770,7 @@
   app.addEventListener('change', function (ev) {
     if (ev.target.dataset && ev.target.dataset.foto) { subirFotoCampo(ev.target); return; }
     if (ev.target.hasAttribute && ev.target.hasAttribute('data-foto-bib')) { subirFotoBib(ev.target); return; }
+    if (ev.target.hasAttribute && ev.target.hasAttribute('data-foto-dia')) { subirFotoDia(ev.target); return; }
     if (ev.target.id === 'p-sexo') {
       var Ps = S.profe, nuevoSx = ev.target.value || null;
       api.actualizarPerfil(Ps.sel.id, { sexo: nuevoSx }).then(function (n) {
