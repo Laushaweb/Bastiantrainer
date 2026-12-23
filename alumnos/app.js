@@ -277,7 +277,7 @@
       { id: 3, alumno_id: 'a1', fecha: fechasDemo['3-1'], url: FB + 'fotos/entrenamiento.jpg', estado: 'privada' },
       { id: 4, alumno_id: 'a2', fecha: haceDias(2), url: FB + 'fotos/logro-3.jpg', estado: 'pendiente' }
     ].concat(['grupo-1.jpg', 'logro-2.jpg', 'grupo-3.jpg', 'clases-grupales.jpg', '../individual.jpg', '../digital.jpg'].map(function (n, i) {
-      return { id: 10 + i, alumno_id: 'otro' + i, fecha: haceDias(3 + i * 2), url: FB + (n.indexOf('../') === 0 ? n.slice(3) : 'fotos/' + n), estado: 'aprobada' };
+      return { id: 10 + i, alumno_id: ['a1', 'a3', 'a2'][i % 3], fecha: haceDias(3 + i * 2), url: FB + (n.indexOf('../') === 0 ? n.slice(3) : 'fotos/' + n), estado: 'aprobada' };
     }));
     var yo = null;
     function copia(x) { return JSON.parse(JSON.stringify(x)); }
@@ -981,15 +981,44 @@
   function renderAvances() {
     mostrarCabecera(true);
     var P = S.profe;
-    var recientes = (P.fotos || []).slice(0, 30);
-    var nombre = function (id) { var a = P.alumnos.find(function (x) { return x.id === id; }); return a ? a.nombre : 'Alumno'; };
-    var h = cabeceraPanel('avances') + '<div id="fotos-panel"></div>' +
-      '<section class="seccion"><h3>Últimas fotos de tus alumnos</h3>';
-    if (!recientes.length) h += '<p class="suave">Cuando tus alumnos terminen su rutina y se saquen una foto, aparecerán aquí, aunque no quieran salir en la página.</p>';
-    else h += '<p class="peq suave" style="margin:-4px 0 10px">Toca una para ver la ficha y todos los avances de ese alumno.</p><div class="avances">' + recientes.map(function (f) {
-      return '<button type="button" class="avance-btn" data-alumno="' + esc(f.alumno_id) + '"><img src="' + esc(f.url) + '" alt="" loading="lazy">' +
-        '<span><strong>' + esc((nombre(f.alumno_id) || '').split(' ')[0]) + '</strong> · ' + esc(fmtFecha(f.fecha)) + '</span></button>';
-    }).join('') + '</div>';
+    // fotos agrupadas por alumno, alumnos en orden alfabético
+    var grupos = {};
+    (P.fotos || []).forEach(function (f) { (grupos[f.alumno_id] = grupos[f.alumno_id] || []).push(f); });
+    var alumnos = Object.keys(grupos).map(function (id) {
+      var a = P.alumnos.find(function (x) { return x.id === id; });
+      var fs = grupos[id].slice().sort(function (x, y) { return x.fecha < y.fecha ? -1 : x.fecha > y.fecha ? 1 : x.id - y.id; });
+      return { id: id, nombre: a ? a.nombre : 'Alumno', existe: !!a, fotos: fs };
+    }).sort(function (x, y) { return x.nombre.localeCompare(y.nombre, 'es'); });
+    var h = cabeceraPanel('avances') + '<div id="fotos-panel"></div><section class="seccion"><h3>Avances por alumno</h3>';
+    if (!alumnos.length) h += '<p class="suave">Cuando tus alumnos terminen su rutina y se saquen una foto, aparecerán aquí, aunque no quieran salir en la página.</p>';
+    else {
+      h += '<p class="peq suave" style="margin:-4px 0 10px">Toca un alumno para comparar su primera y su última foto.</p><ul class="lista av-lista">';
+      alumnos.forEach(function (al) {
+        var abierto = P.avSel === al.id, fs = al.fotos, ult = fs[fs.length - 1];
+        h += '<li><button class="alumno-fila av-fila" type="button" data-av="' + esc(al.id) + '" aria-expanded="' + abierto + '">' +
+          '<span class="avatar" aria-hidden="true">' + esc(iniciales(al.nombre)) + '</span>' +
+          '<span class="ej-info"><span class="ej-nombre">' + esc(al.nombre) + '</span><span class="ej-meta">' + fs.length + (fs.length === 1 ? ' foto' : ' fotos') + ' · última ' + esc(fmtFecha(ult.fecha)) + '</span></span>' +
+          '<span class="av-flecha" aria-hidden="true">›</span></button>';
+        if (abierto) {
+          var foto = function (f, et) {
+            return '<a class="av-foto" href="' + esc(f.url) + '" target="_blank" rel="noopener"><img src="' + esc(f.url) + '" alt="' + et + ' foto, ' + esc(fmtFecha(f.fecha)) + '" loading="lazy">' +
+              '<span>' + (et ? '<strong>' + et + '</strong> · ' : '') + esc(fmtFecha(f.fecha)) + (f.estado === 'aprobada' ? ' · en el inicio' : '') + '</span></a>';
+          };
+          h += '<div class="av-detalle">';
+          if (P.avTodas) {
+            h += '<div class="avances">' + fs.slice().reverse().map(function (f) { return foto(f, ''); }).join('') + '</div>' +
+              '<button class="boton-texto" type="button" data-av-todas="0" style="color:var(--acento)">Ver solo primera y última</button>';
+          } else {
+            h += '<div class="av-par">' + foto(fs[0], fs.length > 1 ? 'Primera' : 'Única') + (fs.length > 1 ? foto(ult, 'Última') : '') +
+              (fs.length > 2 ? '<button class="av-mas" type="button" data-av-todas="1" aria-label="Ver las ' + fs.length + ' fotos"><span>…</span><small>Ver las ' + fs.length + '</small></button>' : '') + '</div>';
+          }
+          if (al.existe) h += '<button class="boton-texto" type="button" data-alumno="' + esc(al.id) + '" style="color:var(--acento);margin-top:6px">Abrir ficha de ' + esc(al.nombre.split(' ')[0]) + ' ›</button>';
+          h += '</div>';
+        }
+        h += '</li>';
+      });
+      h += '</ul>';
+    }
     app.innerHTML = h + '</section>';
     pintarFotosPanel();
   }
@@ -1708,6 +1737,8 @@
       } catch (e) { aviso(errorTxt(e)); }
       return;
     }
+    if (d.av) { P.avSel = P.avSel === d.av ? null : d.av; P.avTodas = false; renderAvances(); var fa = app.querySelector('[data-av="' + d.av + '"]'); if (fa) fa.scrollIntoView({ block: 'nearest' }); return; }
+    if (d.avTodas) { P.avTodas = d.avTodas === '1'; return renderAvances(); }
     if (d.tabFotos) { P.tabFotos = d.tabFotos; return pintarFotosPanel(); }
 
     // alumno
