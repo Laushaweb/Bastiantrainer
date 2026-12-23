@@ -695,7 +695,7 @@
   function renderAlumno() {
     mostrarCabecera(true);
     var cambiar = document.getElementById('btn-cambiar-vista');
-    cambiar.classList.toggle('oculto', !S.previa);
+    cambiar.classList.toggle('oculto', !S.previa && !S.miRutina);
     cambiar.textContent = 'Volver al panel';
     var nombre = (S.alumno.nombre || '').split(' ')[0];
     var html = '';
@@ -704,10 +704,12 @@
       '<h1 class="display">' + (S.previa ? 'Rutina de ' : 'Vamos, ') + esc(nombre) + '</h1>' +
       lineaPlan(S.alumno) + '</div>';
     if (S.historial) { app.innerHTML = html + historialHtml(); return; }
-    if (api.fotosDe && S.rutina.length) html += '<button class="boton boton-borde boton-chico btn-historial" type="button" data-accion="historial">' + ic('calendario') + 'Mi progreso</button>';
+    if (S.miRutina || (api.fotosDe && S.rutina.length)) html += '<div class="botones-saludo">' +
+      (api.fotosDe && S.rutina.length ? '<button class="boton boton-borde boton-chico btn-historial" type="button" data-accion="historial">' + ic('calendario') + 'Mi progreso</button>' : '') +
+      (S.miRutina ? '<button class="boton boton-borde boton-chico btn-historial" type="button" data-accion="editar-mi-rutina">' + ic('editar') + 'Editar mi rutina</button>' : '') + '</div>';
 
     if (!S.rutina.length) {
-      app.innerHTML = html + '<div class="vacio tarjeta" style="margin-top:20px"><p style="margin:0">El profe todavía no carga tu rutina. Vuelve a revisar pronto.</p></div>';
+      app.innerHTML = html + '<div class="vacio tarjeta" style="margin-top:20px"><p style="margin:0">' + (S.miRutina ? 'Todavía no tienes rutina. Toca <strong>Editar mi rutina</strong> para armarla igual que a un alumno.' : 'El profe todavía no carga tu rutina. Vuelve a revisar pronto.') + '</p></div>';
       return;
     }
     html += '<div class="chips" role="group" aria-label="Días de la rutina">' + S.rutina.map(function (d) {
@@ -740,7 +742,7 @@
       }
       html += '</div>';
     }
-    if (api.enviarSugerencia && !S.previa) {
+    if (api.enviarSugerencia && !S.previa && !S.miRutina) {
       html += '<div class="sug-alumno">' + (S.sugAbierta ?
         '<form id="form-sug"><label for="sug-texto"><strong>Cuéntame qué te gustaría agregar a la página</strong></label>' +
         '<textarea id="sug-texto" rows="4" maxlength="600" placeholder="Por ejemplo: ver un gráfico de mi progreso…" required></textarea>' +
@@ -915,11 +917,23 @@
 
   function fotosPendientes() { return (S.profe && S.profe.fotos || []).filter(function (f) { return f.estado === 'pendiente'; }).length; }
 
+  // Coaches: botón "Mi rutina" en la barra de arriba para entrenar con su propia rutina
+  function botonMiRutina() {
+    var b = document.getElementById('btn-cambiar-vista');
+    b.classList.toggle('oculto', !(S.perfil && S.perfil.rol === 'admin'));
+    b.textContent = 'Mi rutina';
+  }
+  function abrirMiRutina() {
+    cerrarTimer(); window.scrollTo(0, 0);
+    S.alumno = S.perfil; S.previa = false; S.miRutina = true; S.diaSel = null; S.historial = false;
+    return cargarRutina();
+  }
+
   async function abrirPanel() {
-    S.previa = false;
+    S.previa = false; S.miRutina = false;
     if (S.profe.vista === 'pagina') return abrirPagina();
     if (S.profe.vista === 'biblioteca' && !S.profe.sel) return abrirBiblioteca();
-    document.getElementById('btn-cambiar-vista').classList.add('oculto');
+    botonMiRutina();
     var ra = await Promise.all([api.alumnos(), api.fotosTodas ? api.fotosTodas().catch(function () { return S.profe.fotos || []; }) : [],
       api.sugNuevas ? api.sugNuevas().catch(function () { return S.profe.sugNuevas || 0; }) : 0]);
     S.profe.alumnos = ra[0]; S.profe.fotos = ra[1]; S.profe.sugNuevas = ra[2];
@@ -1098,7 +1112,7 @@
   function renderAlumnoProfe() {
     var P = S.profe, a = P.sel, e = estadoDe(a);
     var y = window.scrollY;
-    var h = '<p style="margin:12px 0 0"><button class="boton-texto" type="button" data-accion="volver-lista" style="padding-left:0">' + ic('volver') + (P.vista === 'coaches' ? ' Coaches' : ' Alumnos') + '</button></p>' +
+    var h = '<p style="margin:12px 0 0"><button class="boton-texto" type="button" data-accion="volver-lista" style="padding-left:0">' + ic('volver') + (P.desdeMiRutina ? ' Mi rutina' : P.vista === 'coaches' ? ' Coaches' : ' Alumnos') + '</button></p>' +
       '<div style="display:flex;align-items:center;gap:14px;margin:6px 0 18px">' +
       '<span class="avatar" style="width:52px;height:52px;font-size:18px" aria-hidden="true">' + esc(iniciales(a.nombre)) + '</span>' +
       '<div style="min-width:0;flex:1"><h1 class="display" style="font-size:30px">' + esc(a.nombre || '(sin nombre)') + '</h1>' +
@@ -1343,7 +1357,7 @@
 
   async function abrirBiblioteca() {
     S.profe.vista = 'biblioteca';
-    document.getElementById('btn-cambiar-vista').classList.add('oculto');
+    botonMiRutina();
     renderBiblioteca();
     try { await cargarBib(true); } catch (e) { aviso(errorTxt(e)); }
     pintarBib('bib');
@@ -1819,7 +1833,12 @@
       window.scrollTo(0, 0);
       return cargarAlumnoProfe();
     }
-    if (d.accion === 'volver-lista') { P.sel = null; window.scrollTo(0, 0); return abrirPanel(); }
+    if (d.accion === 'editar-mi-rutina') { cerrarTimer(); P.sel = S.perfil; P.editEj = null; P.desdeMiRutina = true; window.scrollTo(0, 0); return cargarAlumnoProfe(); }
+    if (d.accion === 'volver-lista') {
+      P.sel = null; window.scrollTo(0, 0);
+      if (P.desdeMiRutina) { P.desdeMiRutina = false; return abrirMiRutina(); }
+      return abrirPanel();
+    }
     if (d.accion === 'sin-fecha') { document.getElementById('p-vence').value = ''; return; }
     if (d.accion === 'mas-mes') { var v = document.getElementById('p-vence'); v.value = sumarMes(v.value || P.sel.vence || ''); document.getElementById('p-activo').checked = true; return; }
     if (d.accion === 'previa') {
@@ -2111,6 +2130,7 @@
     renderLogin();
   });
   document.getElementById('btn-cambiar-vista').addEventListener('click', function () {
+    if (!S.previa && !S.miRutina && S.perfil && S.perfil.rol === 'admin') return abrirMiRutina();
     cerrarTimer(); window.scrollTo(0, 0); abrirPanel();
   });
 
