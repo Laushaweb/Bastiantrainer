@@ -193,7 +193,8 @@
         ok(await sb.from('fotos_dia').delete().eq('id', id));
         await sb.storage.from('fotos-dia').remove([f.ruta]);
       },
-      revisarFoto: async function (id, estado) { return ok(await sb.from('fotos_dia').update({ estado: estado }).eq('id', id).select().single()); }
+      revisarFoto: async function (id, estado) { return ok(await sb.from('fotos_dia').update({ estado: estado }).eq('id', id).select().single()); },
+      visibilidadFoto: async function (id, publica) { return ok(await sb.from('fotos_dia').update({ estado: publica ? 'pendiente' : 'privada' }).eq('id', id).select().single()); }
     };
   }
 
@@ -328,6 +329,7 @@
       },
       borrarFotoDia: function (id) { D.fotos = D.fotos.filter(function (f) { return f.id !== id; }); return res(null); },
       revisarFoto: function (id, estado) { return guardar('fotos', { id: id, estado: estado }); },
+      visibilidadFoto: function (id, publica) { return guardar('fotos', { id: id, estado: publica ? 'pendiente' : 'privada' }); },
       biblioteca: function () { return res(D.biblioteca.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre); })); },
       guardarBiblioteca: function (b) { return guardar('biblioteca', b); },
       borrarBiblioteca: function (id) {
@@ -642,8 +644,10 @@
       });
       h += '</ul>';
     }
-    if (foto) h += '<figure class="hist-foto"><img src="' + esc(foto.url) + '" alt="Tu foto de ese día"><figcaption>' + ESTADO_FOTO[foto.estado] +
-      '<button class="boton-texto boton-peligro" type="button" data-borrar-foto="' + foto.id + '">Borrar foto</button></figcaption></figure>';
+    if (foto) h += '<figure class="hist-foto"><img src="' + esc(foto.url) + '" alt="Tu foto de ese día"><figcaption><span>' + ESTADO_FOTO[foto.estado] + '</span>' +
+      '<button class="boton-texto boton-peligro" type="button" data-borrar-foto="' + foto.id + '">Borrar foto</button></figcaption>' +
+      (foto.estado === 'privada' ? '<button class="boton boton-borde boton-chico" type="button" data-foto-publica="' + foto.id + '">Enviar al profe para la página</button>'
+        : '<button class="boton-texto" type="button" data-foto-privada="' + foto.id + '" style="color:var(--acento)">Que no salga en la página</button>') + '</figure>';
     return h + '</section>';
   }
 
@@ -903,7 +907,6 @@
     var P = S.profe, el = document.getElementById('fotos-panel');
     if (!el || !P.fotos) return;
     var pend = P.fotos.filter(function (f) { return f.estado === 'pendiente'; }), apr = P.fotos.filter(function (f) { return f.estado === 'aprobada'; });
-    if (!pend.length && !apr.length) { el.innerHTML = ''; return; }
     var tab = P.tabFotos || (pend.length ? 'pend' : 'inicio');
     var nombre = function (id) { var a = P.alumnos.find(function (x) { return x.id === id; }); return a ? (a.nombre || '').split(' ')[0] : 'Alumno'; };
     var h = '<div class="tarjeta fotos-tarjeta"><h3 style="margin:0 0 10px">Fotos de alumnos</h3>' +
@@ -1575,6 +1578,15 @@
       if (!confirmar(t, 'Toca de nuevo para borrar la foto')) return;
       try { await api.borrarFotoDia(+d.borrarFoto); S.fotos = S.fotos.filter(function (f) { return f.id !== +d.borrarFoto; }); aviso('Foto borrada'); renderAlumno(); }
       catch (e) { aviso(errorTxt(e)); }
+      return;
+    }
+    if (d.fotoPublica || d.fotoPrivada) {
+      var idV = +(d.fotoPublica || d.fotoPrivada), pub = !!d.fotoPublica;
+      try {
+        var nf = await api.visibilidadFoto(idV, pub);
+        S.fotos = S.fotos.map(function (f) { return f.id === idV ? nf : f; });
+        aviso(pub ? 'Enviada: el profe la revisa para la página' : 'Listo, solo la ves tú'); renderAlumno();
+      } catch (e) { aviso(errorTxt(e)); }
       return;
     }
     if (d.fotoOk || d.fotoNo) {

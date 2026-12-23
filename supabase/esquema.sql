@@ -324,3 +324,9 @@ create policy "fotos-dia ver propias o admin" on storage.objects for select to a
   using (bucket_id = 'fotos-dia' and ((storage.foldername(name))[1] = (select auth.uid())::text or public.es_admin()));
 create policy "fotos-dia borrar propias o admin" on storage.objects for delete to authenticated
   using (bucket_id = 'fotos-dia' and ((storage.foldername(name))[1] = (select auth.uid())::text or public.es_admin()));
+-- el alumno puede mandar su foto a revisión o sacarla de la página (nunca aprobarla); solo la columna estado es editable
+create policy "fotos_dia alumno cambia visibilidad" on public.fotos_dia for update to authenticated
+  using (alumno_id = (select auth.uid()))
+  with check (alumno_id = (select auth.uid()) and estado in ('pendiente','privada'));
+revoke update on public.fotos_dia from anon, authenticated;
+grant update (estado) on public.fotos_dia to authenticated;
