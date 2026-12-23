@@ -1160,8 +1160,8 @@
           '<button class="icono boton-peligro" type="button" data-borrar-dia="' + d.id + '" aria-label="Borrar día">' + ic('borrar') + '</button></div>';
         d.ejercicios.forEach(function (x, j) {
           if (P.editEj === x.id) { h += formEjercicio(x, d.id); return; }
-          h += '<div class="ej-ed"><span class="ej-info" data-editar-ej="' + x.id + '"><span class="ej-nombre" style="font-size:15px">' + (j + 1) + '. ' + esc(x.nombre) + '</span>' +
-            '<span class="ej-meta">' + x.series + ' × ' + esc(x.reps) + ' · ' + descansoTxt(x.descanso_seg) + (x.video ? (videoEmbed(x.video) ? ' · con video' : ' · link de video no válido') : ' · sin video') + (x.biblioteca_id ? ' · biblioteca' : '') + '</span></span>' +
+          h += '<div class="ej-ed">' + (x.imagen ? miniatura(x.imagen, 'chica') : '') + '<span class="ej-info" data-editar-ej="' + x.id + '"><span class="ej-nombre" style="font-size:15px">' + (j + 1) + '. ' + esc(x.nombre) + '</span>' +
+            '<span class="ej-meta">' + x.series + ' × ' + esc(x.reps) + ' · ' + descansoTxt(x.descanso_seg) + (x.video ? (videoEmbed(x.video) ? ' · con video' : ' · link de video no válido') : '') + (x.biblioteca_id ? ' · biblioteca' : '') + '</span></span>' +
             '<button class="icono" type="button" data-mover-ej="-1" data-id="' + x.id + '" aria-label="Subir ejercicio"' + (j === 0 ? ' disabled' : '') + '>' + ic('arriba') + '</button>' +
             '<button class="icono" type="button" data-mover-ej="1" data-id="' + x.id + '" aria-label="Bajar ejercicio"' + (j === d.ejercicios.length - 1 ? ' disabled' : '') + '>' + ic('abajo') + '</button>' +
             '<button class="icono" type="button" data-editar-ej="' + x.id + '" aria-label="Editar ejercicio">' + ic('editar') + '</button>' +
