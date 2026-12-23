@@ -284,7 +284,3 @@ create policy fotos_borrar on storage.objects for delete to authenticated
 --  update public.perfiles set rol = 'admin', activo = true
 --  where email = 'correo-del-profe@gmail.com';
 -- =====================================================================
-
--- Foto o GIF por ejercicio de la biblioteca (ilustraciones en /ejercicios, o subidas al bucket fotos)
-alter table public.biblioteca add column if not exists imagen text check (imagen is null or length(imagen) <= 500);
-update storage.buckets set allowed_mime_types = array['image/jpeg','image/png','image/webp','image/gif'] where id = 'fotos';

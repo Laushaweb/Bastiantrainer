@@ -177,9 +177,6 @@
     };
   }
 
-  // Ilustraciones animadas que trae la biblioteca real (solo para la demo)
-  var EK_DEMO = {"Curl con barra": "ek-biceps-curls-with-barbell.webp", "Curl con mancuernas": "ek-biceps-curl-with-dumbbell.webp", "Curl martillo": "ek-biceps-hammer-curl-with-dumbbell.webp", "Curl predicador": "ek-preacher-curl-with-barbell.webp", "Crunch abdominal": "ek-crunches.webp", "Plancha lateral": "ek-side-plank.webp", "Rueda abdominal": "ek-ab-rollout-on-knees-with-barbell.webp", "Dominadas": "ek-pull-ups.webp", "Dominadas asistidas": "ek-chin-ups.webp", "Hiperextensiones": "ek-hyperextensions.webp", "Jalón al pecho": "ek-wide-grip-lat-pull-down.webp", "Peso muerto convencional": "ek-barbell-dead-lifts.webp", "Pullover en polea": "ek-straight-arm-push-down.webp", "Remo con barra": "ek-reverse-grips-bent-over-barbell-rows.webp", "Remo en polea baja": "ek-seated-cable-rows.webp", "Abducción de cadera en máquina": "ek-thigh-abductor.webp", "Puente de glúteos": "ek-bridging.webp", "Patada de glúteo en polea": "ek-one-legged-cable-kickback.webp", "Elevaciones frontales": "ek-front-dumbbell-raise.webp", "Elevaciones laterales": "ek-lateral-dumbbell-raises.webp", "Pájaros con mancuernas": "ek-bent-over-rear-deltoid-raise-with-head-on-bench.webp", "Press Arnold": "ek-arnold-press.webp", "Press militar con barra": "ek-barbell-shoulder-press.webp", "Press militar con mancuernas": "ek-dumbbell-shoulder-press.webp", "Aperturas con mancuernas": "ek-dumbbell-flys.webp", "Cruce de poleas": "ek-cable-crossover.webp", "Flexiones": "ek-push-ups.webp", "Fondos en paralelas": "ek-chest-dips.webp", "Press banca": "ek-bench-press.webp", "Press de pecho en máquina": "ek-machine-bench-press.webp", "Press inclinado con mancuernas": "ek-dumbbell-incline-bench-press.webp", "Curl femoral acostado": "ek-lying-leg-curl-machine.webp", "Extensión de cuádriceps": "ek-leg-extensions.webp", "Gemelos de pie": "ek-standing-calf-raises-using-machine.webp", "Gemelos sentado": "ek-seated-calf-raise-using-machine.webp", "Peso muerto rumano": "ek-romanian-dead-lift.webp", "Prensa 45°": "ek-leg-press.webp", "Sentadilla búlgara": "ek-one-leg-squat-with-barbell.webp", "Sentadilla con barra": "ek-barbell-squat.webp", "Sentadilla frontal": "ek-front-squat-with-barbell.webp", "Step up al cajón": "ek-step-ups-with-dumbbells.webp", "Zancadas caminando": "ek-walking-lunges.webp", "Extensión de tríceps en polea": "ek-triceps-pushdown-with-cable.webp", "Extensión sobre la cabeza con mancuerna": "ek-standing-one-arm-triceps-extension-with-dumbbell.webp", "Fondos en banco": "ek-bench-dips.webp", "Press francés": "ek-lying-triceps-press-with-barbell.webp"};
-
   function apiDemo() {
     var sig = 100;
     var en30 = new Date(); en30.setDate(en30.getDate() + 30);
@@ -201,7 +198,7 @@
         ['Press francés', 'intermedio', 'Tríceps', 3, '10', 60], ['Plancha', 'facil', 'Core', 3, '30-40 s', 45],
         ['Rueda abdominal', 'dificil', 'Core', 3, '8-10', 60], ['Burpees', 'intermedio', 'Cardio', 3, '10', 60],
         ['Curl de bíceps con barra', 'facil', 'Bíceps', 3, '10-12', 60, 'curl-demo.webp']
-      ].map(function (x, i) { return { id: 500 + i, nombre: x[0], nivel: x[1], grupo: x[2], series: x[3], reps: x[4], descanso_seg: x[5], video: '', video_formato: 'vertical', imagen: x[6] || (EK_DEMO[x[0]] ? '../ejercicios/' + EK_DEMO[x[0]] : null), notas: i === 1 ? 'Pecho arriba y rodillas hacia afuera.' : x[6] ? 'Codos pegados al cuerpo, sube sin balancearte.' : '' }; })
+      ].map(function (x, i) { return { id: 500 + i, nombre: x[0], nivel: x[1], grupo: x[2], series: x[3], reps: x[4], descanso_seg: x[5], video: '', video_formato: 'vertical', imagen: x[6] || null, notas: i === 1 ? 'Pecho arriba y rodillas hacia afuera.' : x[6] ? 'Codos pegados al cuerpo, sube sin balancearte.' : '' }; })
     };
     var plan = [
       ['Pierna', 1, [['Sentadilla con barra', 4, '10-12', 90, 'Baja con la espalda recta y el peso en los talones.'], ['Prensa 45°', 4, '12', 90, ''], ['Peso muerto rumano', 3, '10', 90, 'Rodillas apenas flectadas, baja la barra pegada a las piernas.'], ['Extensión de cuádriceps', 3, '15', 60, ''], ['Gemelos de pie', 4, '15', 45, '']]],
@@ -583,9 +580,7 @@
       var tieneVideo = !!videoEmbed(e.video);
       var ver = S.verVideo === e.id;
       h += '<div class="ej-cuerpo">';
-      if (e.imagen) h += '<figure class="ej-foto"><img src="' + esc(e.imagen) + '" alt="Cómo se hace: ' + esc(e.nombre) + '">' +
-        (/\/ejercicios\/ek-/.test(e.imagen) ? '<figcaption>Ilustración: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>, ' +
-          '<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a> (animada)</figcaption>' : '') + '</figure>';
+      if (e.imagen) h += '<figure class="ej-foto"><img src="' + esc(e.imagen) + '" alt="Cómo se hace: ' + esc(e.nombre) + '"></figure>';
       if (tieneVideo || DEMO) {
         h += '<button class="boton boton-borde boton-chico ancho boton-video" type="button" data-video="' + e.id + '" aria-expanded="' + ver + '">' +
           ic('play') + (ver ? 'Ocultar video' : 'Ver cómo se hace') + '</button>';
