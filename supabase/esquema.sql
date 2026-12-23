@@ -288,3 +288,39 @@ create policy fotos_borrar on storage.objects for delete to authenticated
 -- Foto o GIF por ejercicio de la biblioteca (ilustraciones en /ejercicios, o subidas al bucket fotos)
 alter table public.biblioteca add column if not exists imagen text check (imagen is null or length(imagen) <= 500);
 update storage.buckets set allowed_mime_types = array['image/jpeg','image/png','image/webp','image/gif'] where id = 'fotos';
+
+-- ===== Fotos del día del alumno (historial) y mosaico del inicio =====
+create table if not exists public.fotos_dia (
+  id bigint generated always as identity primary key,
+  alumno_id uuid not null references public.perfiles(id) on delete cascade,
+  fecha date not null,
+  ruta text not null check (length(ruta) <= 300),
+  url text not null check (length(url) <= 500),
+  estado text not null default 'pendiente' check (estado in ('pendiente','aprobada','privada')),
+  creado timestamptz not null default now(),
+  unique (alumno_id, fecha)
+);
+create index if not exists fotos_dia_estado on public.fotos_dia (estado, fecha desc);
+alter table public.fotos_dia enable row level security;
+create policy "fotos_dia ver propias o admin" on public.fotos_dia for select to authenticated
+  using (alumno_id = (select auth.uid()) or public.es_admin());
+create policy "fotos_dia subir propias" on public.fotos_dia for insert to authenticated
+  with check (alumno_id = (select auth.uid()) and estado in ('pendiente','privada'));
+create policy "fotos_dia borrar propias o admin" on public.fotos_dia for delete to authenticated
+  using (alumno_id = (select auth.uid()) or public.es_admin());
+create policy "fotos_dia revisar admin" on public.fotos_dia for update to authenticated
+  using (public.es_admin()) with check (public.es_admin());
+create or replace function public.fotos_publicas(cuantas int default 48)
+returns table (url text) language sql stable security definer set search_path = public as $$
+  select url from fotos_dia where estado = 'aprobada' order by fecha desc, id desc limit least(greatest(cuantas, 1), 120);
+$$;
+revoke all on function public.fotos_publicas(int) from public;
+grant execute on function public.fotos_publicas(int) to anon, authenticated;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('fotos-dia', 'fotos-dia', true, 2097152, array['image/jpeg']) on conflict (id) do nothing;
+create policy "fotos-dia subir en carpeta propia" on storage.objects for insert to authenticated
+  with check (bucket_id = 'fotos-dia' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "fotos-dia ver propias o admin" on storage.objects for select to authenticated
+  using (bucket_id = 'fotos-dia' and ((storage.foldername(name))[1] = (select auth.uid())::text or public.es_admin()));
+create policy "fotos-dia borrar propias o admin" on storage.objects for delete to authenticated
+  using (bucket_id = 'fotos-dia' and ((storage.foldername(name))[1] = (select auth.uid())::text or public.es_admin()));

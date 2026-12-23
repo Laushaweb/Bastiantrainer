@@ -132,6 +132,11 @@
   .botones-contacto{display:flex;flex-direction:column;gap:12px}
   .botones-contacto .boton{white-space:nowrap}
 
+  .comunidad{padding:8px 0 40px}
+  .comunidad h2{font-size:28px;margin-bottom:14px}
+  .mosaico{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:3px}
+  .mosaico img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#0B1216}
+  @media (min-width:900px){.mosaico{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}}
   footer{border-top:1px solid #16222A;padding:24px 0;font-size:13px;color:#7D8B94}
 
   /* ===== COMPUTADOR / TABLET (desde 900px de ancho) ===== */
@@ -368,6 +373,14 @@
   </section>
 </main>
 
+<!-- ===== ALUMNOS ENTRENANDO (fotos que el profe aprueba desde su panel; se oculta si no hay) ===== -->
+<section class="comunidad" id="comunidad" hidden>
+  <div class="contenedor">
+    <h2 class="display degradado">Alumnos entrenando</h2>
+    <div class="mosaico" id="mosaico"></div>
+  </div>
+</section>
+
 <footer>
   <div class="contenedor">© 2026 Bastian Ortubia Domínguez · Personal Trainer</div>
   <div class="contenedor" style="font-size:11px;opacity:.55;margin-top:6px">Ilustraciones de ejercicios: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener" style="color:inherit">Everkinetic</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener" style="color:inherit">CC BY-SA 4.0</a> (modificadas)</div>
@@ -521,6 +534,21 @@
       .catch(function(e){ console.warn('No se pudo cargar el contenido, se usa el de respaldo', e); })
       .then(function(){ carruseles(); animar(); });
     setTimeout(function(){ carruseles(); animar(); },7000); // por si todo tarda demasiado
+
+    // Mosaico de fotos de alumnos (solo las aprobadas por el profe)
+    (function(){
+      var C=window.BT_CONFIG||{};
+      if(!C.supabaseUrl||!window.fetch) return;
+      fetch(C.supabaseUrl+'/rest/v1/rpc/fotos_publicas',{method:'POST',headers:{apikey:C.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify({cuantas:60})})
+        .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function(fs){
+          var ok=(fs||[]).filter(function(f){ return /^https:\/\//.test(f.url); });
+          if(!ok.length) return;
+          document.getElementById('mosaico').innerHTML=ok.map(function(f){ return '<img src="'+esc(f.url)+'" alt="" loading="lazy" decoding="async">'; }).join('');
+          document.getElementById('comunidad').hidden=false;
+        })
+        .catch(function(e){ console.warn('Sin mosaico de alumnos', e); });
+    })();
   })();
 </script>
 </body>

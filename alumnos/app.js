@@ -176,7 +176,24 @@
       subirFoto: async function (blob, nombre) {
         ok(await sb.storage.from('fotos').upload(nombre, blob, { contentType: blob.type || 'image/jpeg', cacheControl: '31536000', upsert: false }));
         return sb.storage.from('fotos').getPublicUrl(nombre).data.publicUrl;
-      }
+      },
+      // Fotos del día del alumno (bucket fotos-dia, carpeta propia por alumno)
+      fotosDe: async function (aid) { return ok(await sb.from('fotos_dia').select('*').eq('alumno_id', aid)); },
+      fotosTodas: async function () { return ok(await sb.from('fotos_dia').select('*').order('fecha', { ascending: false }).limit(300)); },
+      subirFotoDia: async function (aid, fecha, blob, publica) {
+        var prev = ok(await sb.from('fotos_dia').select('*').eq('alumno_id', aid).eq('fecha', fecha));
+        var ruta = aid + '/' + fecha + '-' + Math.random().toString(36).slice(2, 10) + '.jpg';
+        ok(await sb.storage.from('fotos-dia').upload(ruta, blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false }));
+        var url = sb.storage.from('fotos-dia').getPublicUrl(ruta).data.publicUrl;
+        if (prev.length) { ok(await sb.from('fotos_dia').delete().eq('id', prev[0].id)); await sb.storage.from('fotos-dia').remove([prev[0].ruta]); }
+        return ok(await sb.from('fotos_dia').insert({ alumno_id: aid, fecha: fecha, ruta: ruta, url: url, estado: publica ? 'pendiente' : 'privada' }).select().single());
+      },
+      borrarFotoDia: async function (id) {
+        var f = ok(await sb.from('fotos_dia').select('ruta').eq('id', id).single());
+        ok(await sb.from('fotos_dia').delete().eq('id', id));
+        await sb.storage.from('fotos-dia').remove([f.ruta]);
+      },
+      revisarFoto: async function (id, estado) { return ok(await sb.from('fotos_dia').update({ estado: estado }).eq('id', id).select().single()); }
     };
   }
 
@@ -881,23 +898,28 @@
     if (api.fotosTodas) api.fotosTodas().then(function (fs) { P.fotos = fs; pintarFotosPanel(); });
   }
 
+  // Tarjeta de fotos en el panel: pestaña "Por aprobar" y pestaña "En el inicio" (para quitar las ya publicadas)
   function pintarFotosPanel() {
     var P = S.profe, el = document.getElementById('fotos-panel');
     if (!el || !P.fotos) return;
     var pend = P.fotos.filter(function (f) { return f.estado === 'pendiente'; }), apr = P.fotos.filter(function (f) { return f.estado === 'aprobada'; });
-    var nombre = function (id) { var a = P.alumnos.find(function (x) { return x.id === id; }); return a ? a.nombre.split(' ')[0] : 'Alumno'; };
-    var h = '<div class="tarjeta fotos-tarjeta">';
-    if (pend.length) {
-      h += '<h3 style="margin:0 0 4px">Fotos por aprobar <span class="estado pendiente">' + pend.length + '</span></h3><p class="peq suave" style="margin:0 0 12px">Las que apruebes salen en el inicio de la página.</p><div class="fotos-pend">';
-      pend.forEach(function (f) {
-        h += '<div class="foto-pend"><img src="' + esc(f.url) + '" alt="Foto de ' + esc(nombre(f.alumno_id)) + '"><span class="peq suave">' + esc(nombre(f.alumno_id)) + ' · ' + esc(fmtFecha(f.fecha)) + '</span>' +
-          '<div class="foto-acc"><button class="boton boton-chico" type="button" data-foto-ok="' + f.id + '">Aprobar</button><button class="boton-texto" type="button" data-foto-no="' + f.id + '">No mostrar</button></div></div>';
+    if (!pend.length && !apr.length) { el.innerHTML = ''; return; }
+    var tab = P.tabFotos || (pend.length ? 'pend' : 'inicio');
+    var nombre = function (id) { var a = P.alumnos.find(function (x) { return x.id === id; }); return a ? (a.nombre || '').split(' ')[0] : 'Alumno'; };
+    var h = '<div class="tarjeta fotos-tarjeta"><h3 style="margin:0 0 10px">Fotos de alumnos</h3>' +
+      '<div class="segmento seg-fotos" role="tablist"><button type="button" role="tab" data-tab-fotos="pend" aria-selected="' + (tab === 'pend') + '">Por aprobar' + (pend.length ? ' (' + pend.length + ')' : '') + '</button>' +
+      '<button type="button" role="tab" data-tab-fotos="inicio" aria-selected="' + (tab === 'inicio') + '">En el inicio (' + apr.length + ')</button></div>';
+    var lista = tab === 'pend' ? pend : apr;
+    if (!lista.length) h += '<p class="peq suave" style="margin:12px 0 0">' + (tab === 'pend' ? 'No hay fotos nuevas por aprobar.' : 'Todavía no hay fotos en el inicio.') + '</p>';
+    else {
+      h += '<p class="peq suave" style="margin:10px 0 12px">' + (tab === 'pend' ? 'Las que apruebes salen al final de la página de inicio.' : 'Al quitar una, deja de salir en el inicio; el alumno la sigue viendo en su historial.') + '</p><div class="fotos-pend">';
+      lista.forEach(function (f) {
+        h += '<div class="foto-pend"><img src="' + esc(f.url) + '" alt="Foto de ' + esc(nombre(f.alumno_id)) + '" loading="lazy"><span class="peq suave">' + esc(nombre(f.alumno_id)) + ' · ' + esc(fmtFecha(f.fecha)) + '</span><div class="foto-acc">' +
+          (tab === 'pend' ? '<button class="boton boton-chico" type="button" data-foto-ok="' + f.id + '">Aprobar</button><button class="boton-texto" type="button" data-foto-no="' + f.id + '">No mostrar</button>'
+            : '<button class="boton-texto boton-peligro" type="button" data-foto-no="' + f.id + '">Quitar del inicio</button>') + '</div></div>';
       });
       h += '</div>';
-    } else h += '<h3 style="margin:0 0 4px">Fotos de alumnos</h3><p class="peq suave" style="margin:0">No hay fotos nuevas por aprobar.</p>';
-    h += '<button class="boton-texto" type="button" data-accion="ver-mosaico" style="color:var(--acento);margin-top:10px">' + (P.verMosaico ? 'Ocultar' : 'Ver') + ' cómo se ve en el inicio (' + apr.length + ')</button>';
-    if (P.verMosaico) h += '<div class="mosaico">' + apr.map(function (f) { return '<img src="' + esc(f.url) + '" alt="" loading="lazy">'; }).join('') + '</div>' +
-      '<p class="peq suave" style="margin:6px 0 0">Así quedaría al final de la página de inicio: solo las fotos, las más nuevas primero.</p>';
+    }
     el.innerHTML = h + '</div>';
   }
 
@@ -1560,11 +1582,11 @@
       try {
         await api.revisarFoto(idF, d.fotoOk ? 'aprobada' : 'privada');
         P.fotos.forEach(function (f) { if (f.id === idF) f.estado = d.fotoOk ? 'aprobada' : 'privada'; });
-        aviso(d.fotoOk ? 'Aprobada: ya sale en el inicio' : 'Listo, no se mostrará'); pintarFotosPanel();
+        aviso(d.fotoOk ? 'Aprobada: ya sale en el inicio' : 'Listo, ya no sale en el inicio'); pintarFotosPanel();
       } catch (e) { aviso(errorTxt(e)); }
       return;
     }
-    if (d.accion === 'ver-mosaico') { P.verMosaico = !P.verMosaico; return pintarFotosPanel(); }
+    if (d.tabFotos) { P.tabFotos = d.tabFotos; return pintarFotosPanel(); }
 
     // alumno
     if (d.dia) { S.diaSel = +d.dia; S.abierto = null; S.verVideo = null; return renderAlumno(); }
