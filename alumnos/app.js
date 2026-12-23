@@ -50,7 +50,8 @@
     abajo: '<path d="M6 9l6 6 6-6"/>', arriba: '<path d="M6 15l6-6 6 6"/>', check: '<path d="M5 12l5 5L20 7"/>',
     editar: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>', borrar: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
     volver: '<path d="M15 6l-6 6 6 6"/>', play: '<path d="M8 5v14l11-7z"/>', whatsapp: '<path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3L3 21z"/>',
-    foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/>'
+    foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/>',
+    alerta: '<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18v.5"/>'
   };
   function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICONOS[n] + '</svg>'; }
 
@@ -795,7 +796,7 @@
       return '<li style="display:flex;align-items:center;gap:4px"><button class="alumno-fila" type="button" data-alumno="' + esc(a.id) + '" style="flex:1;min-width:0">' +
         '<span class="avatar" aria-hidden="true">' + esc(iniciales(a.nombre)) + '</span>' +
         '<span class="ej-info"><span class="ej-nombre">' + esc(a.nombre || '(sin nombre)') + '</span><span class="ej-meta" style="overflow-wrap:anywhere">' + esc(a.telefono ? fmtTel(a.telefono) : a.email) +
-        (a.vence ? ' · vence ' + esc(fmtFecha(a.vence)) : '') + '</span></span>' +
+        (a.vence ? ' · vence ' + esc(fmtFecha(a.vence)) : (a.rol !== 'admin' ? ' · <span style="color:var(--alerta)">sin mensualidad</span>' : '')) + '</span></span>' +
         '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></button>' +
         (a.telefono ? '<a class="icono icono-wa" href="' + esc(waA(a.telefono, mensajeAlumno(a))) + '" target="_blank" rel="noopener" aria-label="WhatsApp a ' + esc(a.nombre) + '">' + ic('whatsapp') + '</a>' : '') + '</li>';
     }).join('') : '<li class="suave" style="padding:20px 4px">No hay alumnos en esta lista.</li>';
@@ -853,41 +854,50 @@
 
     if (a.rol === 'admin') h += '<p style="margin-top:10px"><button class="boton boton-borde boton-chico" type="button" data-accion="previa">' + ic('play') + 'Ver su rutina como alumno</button></p>';
 
-    // Rutina
-    h += '<section class="seccion"><h3>Rutina</h3>';
-    if (!P.rutina.length) h += '<p class="suave">Todavía no tiene días. Agrega el primero o copia la rutina de otro alumno.</p>';
-    P.rutina.forEach(function (d, i) {
-      h += '<div class="dia-ed" data-dia-ed="' + d.id + '">';
-      if (P.editDia === d.id) h += formDia(d);
-      else h += '<div class="dia-ed-cab"><strong>' + esc(d.nombre) + (d.dia_semana ? ' <span class="suave peq">· ' + DIAS[d.dia_semana] + '</span>' : '') + '</strong>' +
-        '<button class="icono" type="button" data-mover-dia="-1" data-id="' + d.id + '" aria-label="Subir día"' + (i === 0 ? ' disabled' : '') + '>' + ic('arriba') + '</button>' +
-        '<button class="icono" type="button" data-mover-dia="1" data-id="' + d.id + '" aria-label="Bajar día"' + (i === P.rutina.length - 1 ? ' disabled' : '') + '>' + ic('abajo') + '</button>' +
-        '<button class="icono" type="button" data-editar-dia="' + d.id + '" aria-label="Editar día">' + ic('editar') + '</button>' +
-        '<button class="icono boton-peligro" type="button" data-borrar-dia="' + d.id + '" aria-label="Borrar día">' + ic('borrar') + '</button></div>';
-      d.ejercicios.forEach(function (x, j) {
-        if (P.editEj === x.id) { h += formEjercicio(x, d.id); return; }
-        h += '<div class="ej-ed"><span class="ej-info" data-editar-ej="' + x.id + '"><span class="ej-nombre" style="font-size:15px">' + (j + 1) + '. ' + esc(x.nombre) + '</span>' +
-          '<span class="ej-meta">' + x.series + ' × ' + esc(x.reps) + ' · ' + descansoTxt(x.descanso_seg) + (x.video ? (videoEmbed(x.video) ? ' · con video' : ' · link de video no válido') : ' · sin video') + (x.biblioteca_id ? ' · biblioteca' : '') + '</span></span>' +
-          '<button class="icono" type="button" data-mover-ej="-1" data-id="' + x.id + '" aria-label="Subir ejercicio"' + (j === 0 ? ' disabled' : '') + '>' + ic('arriba') + '</button>' +
-          '<button class="icono" type="button" data-mover-ej="1" data-id="' + x.id + '" aria-label="Bajar ejercicio"' + (j === d.ejercicios.length - 1 ? ' disabled' : '') + '>' + ic('abajo') + '</button>' +
-          '<button class="icono" type="button" data-editar-ej="' + x.id + '" aria-label="Editar ejercicio">' + ic('editar') + '</button>' +
-          '<button class="icono boton-peligro" type="button" data-borrar-ej="' + x.id + '" aria-label="Borrar ejercicio">' + ic('borrar') + '</button></div>';
+    // Rutina (solo se arma si el alumno tiene fecha de mensualidad, aunque esté vencida)
+    var sinPlan = a.rol !== 'admin' && !a.vence;
+    if (sinPlan) {
+      h += '<section class="seccion"><h3>Rutina</h3><div class="aviso-plan">' + ic('alerta') +
+        '<div><strong>Primero ponle la mensualidad</strong><p>Para armar o cambiar su rutina, elige arriba la fecha en que vence su mensualidad (aunque ya esté vencida) y toca Guardar.</p>' +
+        (P.rutina.length ? '<p>Ya tiene ' + P.rutina.length + (P.rutina.length === 1 ? ' día cargado' : ' días cargados') + '; los sigue viendo igual.</p>' : '') +
+        '<button class="boton boton-chico" type="button" data-accion="ir-plan">Poner mensualidad</button></div></div>';
+    } else {
+      // Rutina
+      h += '<section class="seccion"><h3>Rutina</h3>';
+      if (!P.rutina.length) h += '<p class="suave">Todavía no tiene días. Agrega el primero o copia la rutina de otro alumno.</p>';
+      P.rutina.forEach(function (d, i) {
+        h += '<div class="dia-ed" data-dia-ed="' + d.id + '">';
+        if (P.editDia === d.id) h += formDia(d);
+        else h += '<div class="dia-ed-cab"><strong>' + esc(d.nombre) + (d.dia_semana ? ' <span class="suave peq">· ' + DIAS[d.dia_semana] + '</span>' : '') + '</strong>' +
+          '<button class="icono" type="button" data-mover-dia="-1" data-id="' + d.id + '" aria-label="Subir día"' + (i === 0 ? ' disabled' : '') + '>' + ic('arriba') + '</button>' +
+          '<button class="icono" type="button" data-mover-dia="1" data-id="' + d.id + '" aria-label="Bajar día"' + (i === P.rutina.length - 1 ? ' disabled' : '') + '>' + ic('abajo') + '</button>' +
+          '<button class="icono" type="button" data-editar-dia="' + d.id + '" aria-label="Editar día">' + ic('editar') + '</button>' +
+          '<button class="icono boton-peligro" type="button" data-borrar-dia="' + d.id + '" aria-label="Borrar día">' + ic('borrar') + '</button></div>';
+        d.ejercicios.forEach(function (x, j) {
+          if (P.editEj === x.id) { h += formEjercicio(x, d.id); return; }
+          h += '<div class="ej-ed"><span class="ej-info" data-editar-ej="' + x.id + '"><span class="ej-nombre" style="font-size:15px">' + (j + 1) + '. ' + esc(x.nombre) + '</span>' +
+            '<span class="ej-meta">' + x.series + ' × ' + esc(x.reps) + ' · ' + descansoTxt(x.descanso_seg) + (x.video ? (videoEmbed(x.video) ? ' · con video' : ' · link de video no válido') : ' · sin video') + (x.biblioteca_id ? ' · biblioteca' : '') + '</span></span>' +
+            '<button class="icono" type="button" data-mover-ej="-1" data-id="' + x.id + '" aria-label="Subir ejercicio"' + (j === 0 ? ' disabled' : '') + '>' + ic('arriba') + '</button>' +
+            '<button class="icono" type="button" data-mover-ej="1" data-id="' + x.id + '" aria-label="Bajar ejercicio"' + (j === d.ejercicios.length - 1 ? ' disabled' : '') + '>' + ic('abajo') + '</button>' +
+            '<button class="icono" type="button" data-editar-ej="' + x.id + '" aria-label="Editar ejercicio">' + ic('editar') + '</button>' +
+            '<button class="icono boton-peligro" type="button" data-borrar-ej="' + x.id + '" aria-label="Borrar ejercicio">' + ic('borrar') + '</button></div>';
+        });
+        if (P.editEj === 'nuevo-' + d.id) h += formEjercicio(null, d.id);
+        else if (P.picker === d.id) h += pickerHtml(d.id);
+        else h += '<div class="agregar-ej"><button class="boton boton-chico" type="button" data-picker="' + d.id + '">+ Desde la biblioteca</button>' +
+          '<button class="boton-texto" type="button" data-nuevo-ej="' + d.id + '" style="color:var(--acento)">+ Escribir uno nuevo</button></div>';
+        h += '</div>';
       });
-      if (P.editEj === 'nuevo-' + d.id) h += formEjercicio(null, d.id);
-      else if (P.picker === d.id) h += pickerHtml(d.id);
-      else h += '<div class="agregar-ej"><button class="boton boton-chico" type="button" data-picker="' + d.id + '">+ Desde la biblioteca</button>' +
-        '<button class="boton-texto" type="button" data-nuevo-ej="' + d.id + '" style="color:var(--acento)">+ Escribir uno nuevo</button></div>';
-      h += '</div>';
-    });
-    if (P.nuevoDia) h += '<div class="dia-ed">' + formDia(null) + '</div>';
-    else h += '<button class="boton boton-borde ancho" type="button" data-accion="nuevo-dia">+ Agregar día</button>';
+      if (P.nuevoDia) h += '<div class="dia-ed">' + formDia(null) + '</div>';
+      else h += '<button class="boton boton-borde ancho" type="button" data-accion="nuevo-dia">+ Agregar día</button>';
 
-    var otros = P.alumnos.filter(function (o) { return o.id !== a.id && o.rol !== 'admin'; });
-    if (otros.length) h += '<div class="campo" style="margin-top:18px"><label for="copiar-de">Copiar la rutina de otro alumno</label>' +
-      '<div style="display:flex;gap:8px"><select id="copiar-de" style="flex:1"><option value="">Elegir alumno…</option>' +
-      otros.map(function (o) { return '<option value="' + esc(o.id) + '">' + esc(o.nombre || o.email) + '</option>'; }).join('') +
-      '</select><button class="boton boton-borde boton-chico" type="button" data-accion="copiar" style="min-height:48px">Copiar</button></div>' +
-      '<span class="peq suave">Se agregan sus días al final; después puedes ajustarlos.</span></div>';
+      var otros = P.alumnos.filter(function (o) { return o.id !== a.id && o.rol !== 'admin'; });
+      if (otros.length) h += '<div class="campo" style="margin-top:18px"><label for="copiar-de">Copiar la rutina de otro alumno</label>' +
+        '<div style="display:flex;gap:8px"><select id="copiar-de" style="flex:1"><option value="">Elegir alumno…</option>' +
+        otros.map(function (o) { return '<option value="' + esc(o.id) + '">' + esc(o.nombre || o.email) + '</option>'; }).join('') +
+        '</select><button class="boton boton-borde boton-chico" type="button" data-accion="copiar" style="min-height:48px">Copiar</button></div>' +
+        '<span class="peq suave">Se agregan sus días al final; después puedes ajustarlos.</span></div>';
+    }
     h += '</section>';
 
     // Registros
@@ -1487,6 +1497,11 @@
         renderCoaches();
         aviso(hacer ? persona.nombre + ' ahora es coach' : persona.nombre + ' ya no es coach');
       } catch (e) { t.disabled = false; aviso(errorTxt(e)); }
+      return;
+    }
+    if (d.accion === 'ir-plan') {
+      var fp = document.getElementById('form-plan'); fp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      var iv = document.getElementById('p-vence'); try { iv.focus({ preventScroll: true }); iv.showPicker && iv.showPicker(); } catch (e) {}
       return;
     }
     if (d.accion === 'nuevo-dia') { P.nuevoDia = true; P.editEj = null; P.editDia = null; renderAlumnoProfe(); return document.getElementById('d-nombre').focus(); }
