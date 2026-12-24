@@ -91,6 +91,7 @@
     if (/already registered/i.test(m)) return 'Ese correo ya tiene cuenta. Ingresa con tu clave.';
     if (/at least 6/i.test(m)) return 'La clave debe tener al menos 6 caracteres.';
     if (/not confirmed/i.test(m)) return 'Falta confirmar tu correo. Revisa tu bandeja de entrada.';
+    if (/should be different/i.test(m)) return 'La clave nueva tiene que ser distinta a la que tienes ahora.';
     if (/rate limit|too many/i.test(m)) return 'Demasiados intentos. Espera un rato y vuelve a probar.';
     if (/Failed to fetch|NetworkError/i.test(m)) return 'Sin conexión. Revisa tu internet.';
     if (/propios permisos/i.test(m)) return 'No puedes quitarte tus propios permisos de coach.';
@@ -141,6 +142,16 @@
       salir: async function () { await sb.auth.signOut(); },
       perfil: async function (id) { return ok(await sb.from('perfiles').select('*').eq('id', id).maybeSingle()); },
       actualizarMiTelefono: async function (tel) { return ok(await sb.rpc('actualizar_mi_telefono', { tel: tel })); },
+      // Mi perfil
+      actualizarMiPerfil: async function (c) { return ok(await sb.rpc('actualizar_mi_perfil', { datos: c })); },
+      cambiarMiCorreo: async function (m) { ok(await sb.rpc('cambiar_mi_correo', { nuevo: m })); await sb.auth.refreshSession(); },
+      cambiarMiClave: async function (c) { var r = await sb.auth.updateUser({ password: c }); if (r.error) throw r.error; },
+      cambiarClaveDe: async function (id, c) { ok(await sb.rpc('admin_cambiar_clave', { alumno: id, clave: c })); },
+      subirFotoPerfil: async function (blob) {
+        var u = (await sb.auth.getUser()).data.user, ruta = u.id + '/perfil-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+        ok(await sb.storage.from('fotos-dia').upload(ruta, blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false }));
+        return sb.storage.from('fotos-dia').getPublicUrl(ruta).data.publicUrl;
+      },
       rutina: async function (alumnoId) {
         var d = ok(await sb.from('dias').select('*, ejercicios(*, biblioteca(*))').eq('alumno_id', alumnoId));
         d.sort(porOrden); d.forEach(function (x) { x.ejercicios.sort(porOrden); });
@@ -525,7 +536,7 @@
   function renderPerfil() {
     S.enPerfil = true; cerrarTimer(); mostrarCabecera(true); window.scrollTo(0, 0);
     var p = S.perfil, ed = edadDe(p.nacimiento);
-    var h = '<button class="volver" type="button" data-accion="cerrar-perfil">' + ic('volver') + ' Volver</button>' +
+    var h = '<p style="margin:12px 0 0"><button class="boton-texto" type="button" data-accion="cerrar-perfil" style="padding-left:0">' + ic('volver') + ' Volver</button></p>' +
       '<div class="saludo"><p class="suave peq" style="margin:0">Tu cuenta</p><h1 class="display">Mi perfil</h1></div>' +
       '<section class="seccion perfil-foto">' + avatarHtml(p, 'grande') + '<div class="foto-bib-botones">' +
       '<label class="boton boton-borde boton-chico">' + ic('camara') + (p.foto ? 'Cambiar foto' : 'Subir foto') + '<input type="file" accept="image/*" data-foto-perfil hidden></label>' +
@@ -545,8 +556,7 @@
       '<div class="campo"><label for="pf-tel">WhatsApp</label><input id="pf-tel" type="tel" inputmode="tel" maxlength="20" value="' + esc(p.telefono ? fmtTel(p.telefono) : '') + '" placeholder="9 1234 5678"></div>' +
       '<div class="campo"><label for="pf-obj">Objetivo</label><select id="pf-obj"><option value="">Sin elegir</option>' +
       Object.keys(OBJETIVOS).map(function (k) { return '<option value="' + k + '"' + (p.objetivo === k ? ' selected' : '') + '>' + OBJETIVOS[k] + '</option>'; }).join('') + '</select></div>' +
-      '<div class="fila-2"><div class="campo"><label for="pf-peso">Peso (kg)</label><input id="pf-peso" type="number" inputmode="decimal" min="20" max="300" step="0.1" value="' + (p.peso || '') + '"></div>' +
-      '<div class="campo"><label for="pf-est">Estatura (cm)</label><input id="pf-est" type="number" inputmode="numeric" min="100" max="230" step="1" value="' + (p.estatura || '') + '"></div></div>' +
+
       '<button class="boton" type="submit">Guardar mis datos</button></form></section>' +
       '<section class="seccion"><h3>Cambiar clave</h3><form id="form-clave">' +
       '<div class="campo"><label for="pc-1">Clave nueva</label><input id="pc-1" type="password" minlength="6" maxlength="72" required autocomplete="new-password"></div>' +
@@ -1212,7 +1222,6 @@
       (function () {
         var ed = edadDe(a.nacimiento), xs = [];
         if (ed != null) xs.push(ed + ' años'); if (a.objetivo && OBJETIVOS[a.objetivo]) xs.push(OBJETIVOS[a.objetivo]);
-        if (a.peso) xs.push(fmtKg(a.peso) + ' kg'); if (a.estatura) xs.push(a.estatura + ' cm');
         return xs.length ? '<p class="peq suave" style="margin:4px 0 0">' + esc(xs.join(' · ')) + '</p>' : '';
       })() + '</div>' +
       '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></div>' +
@@ -2200,9 +2209,9 @@
       if (!/^\S+@\S+\.\S+$/.test(mail)) return aviso('Ese correo no parece válido');
       var telIn = document.getElementById('pf-tel').value.trim(), telN = telIn ? normalizarTel(telIn) : null;
       if (telIn && !telN) return aviso('Revisa tu WhatsApp: por ejemplo 9 1234 5678');
-      var sxp = document.querySelector('input[name="pf-sexo"]:checked'), peso = parseFloat(document.getElementById('pf-peso').value), est = parseInt(document.getElementById('pf-est').value, 10);
+      var sxp = document.querySelector('input[name="pf-sexo"]:checked');
       var cambios = { nombre: nom, nacimiento: document.getElementById('pf-nac').value || null, sexo: sxp ? sxp.value : null, telefono: telN,
-        objetivo: document.getElementById('pf-obj').value || null, peso: peso >= 20 && peso <= 300 ? Math.round(peso * 10) / 10 : null, estatura: est >= 100 && est <= 230 ? est : null };
+        objetivo: document.getElementById('pf-obj').value || null };
       var bp = f.querySelector('button[type=submit]'); bp.disabled = true;
       return (async function () {
         try {

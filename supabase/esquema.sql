@@ -351,3 +351,14 @@ grant update (leida) on public.sugerencias to authenticated;
 
 -- dibujo o foto propia de un ejercicio escrito a mano en una rutina
 alter table public.ejercicios add column if not exists imagen text check (imagen is null or length(imagen) <= 500);
+
+-- ===== Mi perfil: foto, color del panel, nacimiento y objetivo; correo y clave =====
+alter table public.perfiles
+  add column if not exists foto text check (foto is null or length(foto) <= 500),
+  add column if not exists color text check (color is null or color in ('azul','rosado','morado','naranjo','amarillo','turquesa')),
+  add column if not exists nacimiento date check (nacimiento is null or nacimiento between date '1900-01-01' and current_date),
+  add column if not exists objetivo text check (objetivo is null or objetivo in ('bajar','musculo','rendimiento','salud'));
+-- funciones (ver la migración "mi_perfil" en Supabase para el cuerpo completo):
+--   actualizar_mi_perfil(datos jsonb)  -> el alumno cambia solo nombre, sexo, teléfono, nacimiento, objetivo, color y foto propia
+--   cambiar_mi_correo(nuevo text)      -> cambia el correo de ingreso (auth.users, identities y perfiles), sin confirmación por correo
+--   admin_cambiar_clave(alumno, clave) -> solo coaches; no sirve para cambiar la clave de otro coach
