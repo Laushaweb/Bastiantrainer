@@ -53,6 +53,7 @@
     foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/>',
     alerta: '<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18v.5"/>',
     calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    fuego: '<path d="M12 3c1 3 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8z"/>',
     buscar: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
     mensaje: '<path d="M4 5h16v11H9l-5 4z"/>',
     camara: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'
@@ -245,7 +246,7 @@
     var D = {
       perfiles: [
         { id: 'p1', email: 'profe@demo.cl', nombre: 'Bastian Ortubia', rol: 'admin', activo: true, vence: null },
-        { id: 'a1', email: 'camila@demo.cl', nombre: 'Camila Rojas', rol: 'alumno', activo: true, vence: fechaLocal(en30), telefono: '56911112222', sexo: 'mujer' },
+        { id: 'a1', email: 'camila@demo.cl', nombre: 'Camila Rojas', rol: 'alumno', activo: true, vence: fechaLocal(en30), telefono: '56911112222', sexo: 'mujer', nacimiento: '1998-05-14', estatura: 165 },
         { id: 'a2', email: 'diego@demo.cl', nombre: 'Diego Flores', rol: 'alumno', activo: false, vence: null, telefono: '56933334444', sexo: 'hombre' },
         { id: 'a3', email: 'javiera@demo.cl', nombre: 'Javiera Soto', rol: 'alumno', activo: true, vence: haceDias(5) }
       ],
@@ -298,6 +299,9 @@
       });
     });
     var FB = '../';
+    D.mediciones = [[92, 68.0, 28.0, 78, 28], [61, 67.1, 28.2, 76.5, 27], [31, 66.3, 28.5, 75, 26], [3, 65.6, 28.7, 74, 25]].map(function (m, i) {
+      return { id: 900 + i, alumno_id: 'a1', fecha: haceDias(m[0]), peso: m[1], brazo: m[2], cintura: m[3], grasa: m[4] };
+    });
     D.sugerencias = [
       { id: 1, alumno_id: 'a1', texto: 'Estaría bueno poder ver un gráfico de cuánto he subido de peso en cada ejercicio.', leida: false, creado: new Date(Date.now() - 864e5).toISOString() },
       { id: 2, alumno_id: 'a3', texto: 'Que se pueda pagar la mensualidad por la página.', leida: true, creado: new Date(Date.now() - 5 * 864e5).toISOString() }
@@ -328,6 +332,9 @@
       },
       salir: function () { yo = null; return res(null); },
       actualizarMiPerfil: function (c) { Object.assign(yo, c); return res(Object.assign({}, yo)); },
+      mediciones: function (aid) { return res(D.mediciones.filter(function (m) { return m.alumno_id === aid; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; })); },
+      guardarMedicion: function (m) { return guardar('mediciones', m); },
+      borrarMedicion: function (id) { D.mediciones = D.mediciones.filter(function (m) { return m.id !== id; }); return res(null); },
       cambiarMiCorreo: function (email) { yo.email = email; return res(null); },
       cambiarMiClave: function () { return res(null); },
       cambiarClaveDe: function () { return res(null); },
@@ -554,6 +561,7 @@
       '<label><input type="radio" name="pf-sexo" value="hombre"' + (p.sexo === 'hombre' ? ' checked' : '') + '> Hombre</label>' +
       '<label><input type="radio" name="pf-sexo" value="mujer"' + (p.sexo === 'mujer' ? ' checked' : '') + '> Mujer</label></div></fieldset>' +
       '<div class="campo"><label for="pf-tel">WhatsApp</label><input id="pf-tel" type="tel" inputmode="tel" maxlength="20" value="' + esc(p.telefono ? fmtTel(p.telefono) : '') + '" placeholder="9 1234 5678"></div>' +
+      '<div class="campo"><label for="pf-est">Estatura (cm)</label><input id="pf-est" type="number" inputmode="numeric" min="100" max="230" step="1" value="' + (p.estatura || '') + '" placeholder="165"></div>' +
       '<div class="campo"><label for="pf-obj">Objetivo</label><select id="pf-obj"><option value="">Sin elegir</option>' +
       Object.keys(OBJETIVOS).map(function (k) { return '<option value="' + k + '"' + (p.objetivo === k ? ' selected' : '') + '>' + OBJETIVOS[k] + '</option>'; }).join('') + '</select></div>' +
 
@@ -684,8 +692,9 @@
   //  Vista del alumno
   // =====================================================================
   async function cargarRutina() {
-    var r = await Promise.all([api.rutina(S.alumno.id), api.registros(S.alumno.id, haceDias(120)), api.fotosDe ? api.fotosDe(S.alumno.id) : []]);
-    S.rutina = ordenarDias(r[0]); S.regs = r[1]; S.fotos = r[2] || [];
+    var r = await Promise.all([api.rutina(S.alumno.id), api.registros(S.alumno.id, haceDias(120)), api.fotosDe ? api.fotosDe(S.alumno.id) : [],
+      api.mediciones ? api.mediciones(S.alumno.id).catch(function () { return []; }) : []]);
+    S.rutina = ordenarDias(r[0]); S.regs = r[1]; S.fotos = r[2] || []; S.meds = r[3] || [];
     if (!S.rutina.some(function (d) { return d.id === S.diaSel; })) {
       var dh = diaSemanaHoy();
       var d = S.rutina.find(function (x) { return x.dia_semana === dh; }) || S.rutina[0];
@@ -724,6 +733,74 @@
     return completo ? 'completo' : 'medias';
   }
 
+  // ---------- Salud: mediciones del profe y estimación de calorías ----------
+  var MEDIDAS = [['peso', 'Peso', 'kg', -1], ['cintura', 'Cintura', 'cm', -1], ['brazo', 'Brazo', 'cm', 1], ['grasa', 'Grasa', '%', -1]];
+  function fmtNum(n) { return (Math.round(n * 10) / 10).toString().replace('.', ','); }
+  function ultimaCon(meds, k, hasta) {
+    for (var i = meds.length - 1; i >= 0; i--) if (meds[i][k] != null && (!hasta || meds[i].fecha <= hasta)) return meds[i][k];
+    return null;
+  }
+  // Mantenimiento: Katch-McArdle si hay % de grasa; si no, Mifflin-St Jeor. Actividad según días de rutina por semana.
+  function calorias(p, meds, rutina) {
+    var peso = ultimaCon(meds, 'peso'), grasa = ultimaCon(meds, 'grasa'), edad = edadDe(p.nacimiento), faltan = [];
+    if (!peso) faltan.push('tu peso (lo anota tu profe)');
+    if (grasa == null) {
+      if (!p.estatura) faltan.push('tu estatura (en Mi perfil)');
+      if (edad == null) faltan.push('tu fecha de nacimiento (en Mi perfil)');
+      if (!p.sexo) faltan.push('si eres hombre o mujer (en Mi perfil)');
+    }
+    if (faltan.length) return { faltan: faltan };
+    var bmr = grasa != null ? 370 + 21.6 * peso * (1 - grasa / 100) : 10 * peso + 6.25 * p.estatura - 5 * edad + (p.sexo === 'hombre' ? 5 : -161);
+    var dias = (rutina || []).filter(function (d) { return d.dia_semana; }).length || (rutina || []).length;
+    var factor = dias >= 6 ? 1.725 : dias >= 4 ? 1.55 : dias >= 2 ? 1.375 : 1.2;
+    var tdee = bmr * factor;
+    return { bmr: Math.round(bmr), tdee: Math.round(tdee / 10) * 10, bajar: Math.round(Math.max(tdee * 0.8, bmr) / 10) * 10, dias: dias, conGrasa: grasa != null };
+  }
+  // Gasto de una sesión de pesas: MET 4,5 × peso × horas (cada serie ~45 s más su descanso)
+  function kcalSesiones(regs, rutina, meds) {
+    var ejs = {}, por = {};
+    (rutina || []).forEach(function (d) { (d.ejercicios || []).forEach(function (e) { ejs[e.id] = e; }); });
+    regs.forEach(function (r) { var e = ejs[r.ejercicio_id]; if (!e) return; por[r.fecha] = (por[r.fecha] || 0) + 45 + Math.min(e.descanso_seg || 60, 300); });
+    var out = {};
+    Object.keys(por).forEach(function (f) { var peso = ultimaCon(meds, 'peso', f) || ultimaCon(meds, 'peso'); if (peso) out[f] = Math.round(4.5 * peso * por[f] / 3600); });
+    return out;
+  }
+  function chispa(vals) {
+    if (vals.length < 2) return '';
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), r = mx - mn || 1, w = 120, h = 32;
+    var pts = vals.map(function (v, i) { return (i * w / (vals.length - 1)).toFixed(1) + ',' + (h - 4 - (v - mn) / r * (h - 8)).toFixed(1); }).join(' ');
+    return '<svg class="chispa" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="var(--acento)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+  }
+  function saludHtml() {
+    var meds = S.meds || [], h = '<section class="seccion"><h3>Mis medidas</h3>';
+    if (!meds.length) h += '<p class="suave">Tu profe todavía no anota tus medidas. Cada mes te va a medir peso, brazo, cintura y grasa, y aquí verás cómo vas.</p>';
+    else {
+      var ult = meds[meds.length - 1];
+      h += '<p class="peq suave" style="margin:-4px 0 12px">Última medición: ' + esc(fmtFecha(ult.fecha)) + ' · ' + meds.length + (meds.length === 1 ? ' medición' : ' mediciones') + '</p><div class="medidas">';
+      MEDIDAS.forEach(function (m) {
+        var vals = meds.filter(function (x) { return x[m[0]] != null; }).map(function (x) { return x[m[0]]; });
+        if (!vals.length) return;
+        var dif = vals[vals.length - 1] - vals[0], bueno = dif * m[3] > 0;
+        h += '<div class="medida"><span class="medida-nom">' + m[1] + '</span><strong>' + fmtNum(vals[vals.length - 1]) + ' ' + m[2] + '</strong>' +
+          (vals.length > 1 ? '<span class="medida-dif ' + (dif === 0 ? '' : bueno ? 'bien' : 'ojo') + '">' + (dif > 0 ? '+' : dif < 0 ? '−' : '') + fmtNum(Math.abs(dif)) + ' ' + m[2] + ' desde el inicio</span>' : '') + chispa(vals) + '</div>';
+      });
+      h += '</div>';
+    }
+    h += '</section>';
+    var c = calorias(S.perfil, meds, S.rutina);
+    h += '<section class="seccion"><h3>Calorías (estimación)</h3>';
+    if (c.faltan) h += '<p class="suave">Para calcularlas falta ' + c.faltan.join(', ') + '.</p>';
+    else h += '<div class="medidas"><div class="medida"><span class="medida-nom">Para mantener tu peso</span><strong>~' + c.tdee.toLocaleString('es-CL') + ' kcal/día</strong></div>' +
+      '<div class="medida"><span class="medida-nom">Para bajar de peso</span><strong>~' + c.bajar.toLocaleString('es-CL') + ' kcal/día</strong><span class="medida-dif">20% menos, sin bajar de lo que gastas en reposo</span></div></div>' +
+      '<p class="peq suave" style="margin:10px 0 0">Calculado con tu ' + (c.conGrasa ? 'peso y % de grasa' : 'peso, estatura, edad y sexo') + ' y ' + c.dias + (c.dias === 1 ? ' día' : ' días') + ' de rutina a la semana. Es una guía con margen de error: para un plan de comidas, consulta con tu profe o un nutricionista.</p>';
+    var ks = kcalSesiones(S.regs, S.rutina, meds), lunes = haceDias(diaSemanaHoy() - 1), mes = hoy().slice(0, 7), sem = 0, mm = 0, tot = 0;
+    Object.keys(ks).forEach(function (f) { tot += ks[f]; if (f >= lunes) sem += ks[f]; if (f.slice(0, 7) === mes) mm += ks[f]; });
+    if (tot) h += '<div class="medidas" style="margin-top:14px"><div class="medida"><span class="medida-nom">Quemadas entrenando esta semana</span><strong>~' + sem.toLocaleString('es-CL') + ' kcal</strong></div>' +
+      '<div class="medida"><span class="medida-nom">Este mes</span><strong>~' + mm.toLocaleString('es-CL') + ' kcal</strong><span class="medida-dif">Total registrado: ~' + tot.toLocaleString('es-CL') + ' kcal</span></div></div>' +
+      '<p class="peq suave" style="margin:10px 0 0">Estimado según tu peso y el tiempo de tus series y descansos. Sin reloj que mida el pulso puede variar bastante; úsalo para motivarte, no para contar exacto.</p>';
+    return h + '</section>';
+  }
+
   // ---------- Historial del alumno: calendario por mes, detalle del día y su foto ----------
   var ESTADO_FOTO = { pendiente: 'Esperando que el profe la apruebe para la página', aprobada: 'Aparece en la página del profe', privada: 'La ven tú y tu profe (no sale en la página)' };
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -744,7 +821,7 @@
     var m = S.histMes || hoy().slice(0, 7), y = +m.slice(0, 4), mo = +m.slice(5, 7);
     var primero = new Date(y, mo - 1, 1), dias = new Date(y, mo, 0).getDate(), vacios = (primero.getDay() + 6) % 7;
     var h = '<div class="hist-cab"><button class="boton-texto" type="button" data-accion="cerrar-historial" style="color:var(--acento)">‹ Volver a mi rutina</button></div>' +
-      '<section class="seccion" style="margin-top:8px"><div class="mes-nav"><button class="icono" type="button" data-mes="-1" aria-label="Mes anterior">‹</button>' +
+      saludHtml() + '<section class="seccion" style="margin-top:8px"><h3>Mis entrenamientos</h3><div class="mes-nav"><button class="icono" type="button" data-mes="-1" aria-label="Mes anterior">‹</button>' +
       '<h3 style="margin:0">' + MESES[mo - 1] + ' ' + y + '</h3><button class="icono" type="button" data-mes="1" aria-label="Mes siguiente"' + (m >= hoy().slice(0, 7) ? ' disabled' : '') + '>›</button></div>' +
       '<div class="cal">' + ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(function (x) { return '<span class="cal-dow">' + x + '</span>'; }).join('');
     for (var v = 0; v < vacios; v++) h += '<span></span>';
@@ -799,7 +876,7 @@
     var html = '';
     if (S.previa) html += '<p class="msg" style="margin-top:16px">Vista previa: así ve su rutina ' + esc(S.alumno.nombre) + '. Aquí no se guardan series.</p>';
     html += '<div class="saludo"><p class="suave peq" style="margin:0">' + esc(DIAS[diaSemanaHoy()]) + ' ' + esc(fmtFecha(hoy())) + '</p>' +
-      '<h1 class="display">' + (S.previa ? 'Rutina de ' : 'Vamos, ') + esc(nombre) + '</h1>' +
+      '<h1 class="display">' + (S.previa ? 'Rutina de ' : 'Vamos, ') + '<span class="nombre-acento">' + esc(nombre) + '</span></h1>' +
       lineaPlan(S.alumno) + '</div>';
     if (S.historial) { app.innerHTML = html + historialHtml(); return; }
     if (S.miRutina || (api.fotosDe && S.rutina.length)) html += '<div class="botones-saludo">' +
@@ -829,7 +906,9 @@
     html += ejs.map(function (e, i) { return tarjetaEjercicio(e, i); }).join('');
     if (ejs.length && listos === ejs.length) {
       var fotoHoy = (S.fotos || []).find(function (f) { return f.fecha === hoy(); });
-      html += '<div class="vacio"><h2 class="display" style="font-size:30px">Rutina lista</h2><p class="suave">Buen trabajo. Nos vemos en la próxima.</p>';
+      var kHoy = kcalSesiones(S.regs, S.rutina, S.meds || [])[hoy()];
+      html += '<div class="vacio"><h2 class="display" style="font-size:30px">Rutina lista</h2><p class="suave">Buen trabajo. Nos vemos en la próxima.</p>' +
+        (kHoy ? '<p class="kcal-hoy">' + ic('fuego') + 'Hoy quemaste ~' + kHoy + ' kcal <small>(estimado)</small></p>' : '');
       if (api.fotosDe && !S.previa) {
         if (fotoHoy) html += '<div class="foto-hoy"><img src="' + esc(fotoHoy.url) + '" alt="Tu foto de hoy"><div><strong>Foto de hoy guardada</strong><p class="peq suave">' + ESTADO_FOTO[fotoHoy.estado] + '</p>' +
           '<button class="boton-texto" type="button" data-accion="historial" style="color:var(--acento)">Verla en mi progreso</button></div></div>';
@@ -1196,8 +1275,9 @@
 
   async function cargarAlumnoProfe() {
     var a = S.profe.sel;
-    var r = await Promise.all([api.rutina(a.id), api.registros(a.id, haceDias(30)), api.fotosDe ? api.fotosDe(a.id) : []]);
-    S.profe.rutina = r[0]; S.profe.regs = r[1]; S.profe.fotosAl = (r[2] || []).sort(function (x, y) { return x.fecha < y.fecha ? 1 : -1; });
+    var r = await Promise.all([api.rutina(a.id), api.registros(a.id, haceDias(30)), api.fotosDe ? api.fotosDe(a.id) : [],
+      api.mediciones ? api.mediciones(a.id).catch(function () { return []; }) : []]);
+    S.profe.rutina = r[0]; S.profe.regs = r[1]; S.profe.meds = r[3] || []; S.profe.fotosAl = (r[2] || []).sort(function (x, y) { return x.fecha < y.fecha ? 1 : -1; });
     renderAlumnoProfe();
   }
 
@@ -1287,6 +1367,30 @@
         '<span class="peq suave">Se agregan sus días al final; después puedes ajustarlos.</span></div>';
     }
     h += '</section>';
+
+    // Salud: mediciones mensuales que anota el profe
+    if (a.rol !== 'admin') {
+      var md = P.meds || [];
+      h += '<section class="seccion"><h3>Salud y medidas</h3>';
+      if (md.length) {
+        h += '<div class="tabla-med" role="table"><div class="tm-fila tm-cab" role="row"><span>Fecha</span><span>Peso</span><span>Cintura</span><span>Brazo</span><span>Grasa</span><span></span></div>' +
+          md.slice().reverse().map(function (m) {
+            return '<div class="tm-fila" role="row"><span>' + esc(fmtFecha(m.fecha)) + '</span><span>' + (m.peso != null ? fmtNum(m.peso) + ' kg' : '–') + '</span><span>' + (m.cintura != null ? fmtNum(m.cintura) + ' cm' : '–') +
+              '</span><span>' + (m.brazo != null ? fmtNum(m.brazo) + ' cm' : '–') + '</span><span>' + (m.grasa != null ? fmtNum(m.grasa) + ' %' : '–') +
+              '</span><button class="icono" type="button" data-med-borrar="' + m.id + '" aria-label="Borrar medición del ' + esc(fmtFecha(m.fecha)) + '">' + ic('borrar') + '</button></div>';
+          }).join('') + '</div>';
+        var cp = calorias(a, md, P.rutina);
+        if (!cp.faltan) h += '<p class="peq suave" style="margin:8px 0 0">Calorías estimadas: mantener ~' + cp.tdee.toLocaleString('es-CL') + ' kcal/día · bajar ~' + cp.bajar.toLocaleString('es-CL') + ' kcal/día.</p>';
+      } else h += '<p class="suave">Todavía no tiene mediciones. Anota la primera para empezar a ver su progreso.</p>';
+      h += P.medAbierta ? '<form id="form-med" class="form-ej" style="margin-top:12px"><div class="campo"><label for="m-fecha">Fecha</label><input id="m-fecha" type="date" required value="' + hoy() + '" max="' + hoy() + '"></div>' +
+        '<div class="fila-2"><div class="campo"><label for="m-peso">Peso (kg)</label><input id="m-peso" type="number" inputmode="decimal" min="20" max="300" step="0.1"></div>' +
+        '<div class="campo"><label for="m-grasa">Grasa (%)</label><input id="m-grasa" type="number" inputmode="decimal" min="3" max="70" step="0.1"></div>' +
+        '<div class="campo"><label for="m-cintura">Cintura (cm)</label><input id="m-cintura" type="number" inputmode="decimal" min="40" max="200" step="0.5"></div>' +
+        '<div class="campo"><label for="m-brazo">Brazo (cm)</label><input id="m-brazo" type="number" inputmode="decimal" min="15" max="70" step="0.5"></div></div>' +
+        '<div class="acciones"><button class="boton" type="submit">Guardar medición</button><button class="boton boton-borde" type="button" data-accion="med-cerrar">Cancelar</button></div></form>' :
+        '<button class="boton boton-borde boton-chico" type="button" data-accion="med-nueva" style="margin-top:12px">+ Nueva medición</button>';
+      h += '</section>';
+    }
 
     // Avances en fotos (todas: también las que el alumno no quiso mostrar en la página)
     if (a.rol !== 'admin') {
@@ -1913,6 +2017,12 @@
       try { S.perfil = await api.actualizarMiPerfil({ foto: null }); pintarAvatar(); renderPerfil(); aviso('Foto quitada'); } catch (e) { aviso(errorTxt(e)); }
       return;
     }
+    if (d.accion === 'med-nueva' || d.accion === 'med-cerrar') { P.medAbierta = d.accion === 'med-nueva'; renderAlumnoProfe(); if (P.medAbierta) document.getElementById('m-peso').focus(); return; }
+    if (d.medBorrar) {
+      if (!confirmar(t, 'Toca de nuevo para borrar')) return;
+      try { await api.borrarMedicion(+d.medBorrar); P.meds = P.meds.filter(function (m) { return m.id !== +d.medBorrar; }); aviso('Medición borrada'); renderAlumnoProfe(); } catch (e) { aviso(errorTxt(e)); }
+      return;
+    }
     if (d.accion === 'clave-alumno') { P.claveAbierta = !P.claveAbierta; return renderAlumnoProfe(); }
 
     // sugerencias
@@ -2202,6 +2312,15 @@
 
   app.addEventListener('submit', function (ev) {
     var f = ev.target, P = S.profe;
+    if (f.id === 'form-med') {
+      ev.preventDefault();
+      var num = function (id) { var v = parseFloat(document.getElementById(id).value.replace(',', '.')); return isNaN(v) ? null : v; };
+      var med = { alumno_id: P.sel.id, fecha: document.getElementById('m-fecha').value, peso: num('m-peso'), grasa: num('m-grasa'), cintura: num('m-cintura'), brazo: num('m-brazo') };
+      if (med.peso == null && med.grasa == null && med.cintura == null && med.brazo == null) return aviso('Anota al menos una medida');
+      return api.guardarMedicion(med).then(function (n) {
+        P.meds = (P.meds || []).concat([n]).sort(function (x, y) { return x.fecha < y.fecha ? -1 : 1; }); P.medAbierta = false; aviso('Medición guardada'); renderAlumnoProfe();
+      }).catch(function (e) { aviso(errorTxt(e)); });
+    }
     if (f.id === 'form-perfil') {
       ev.preventDefault();
       var nom = document.getElementById('pf-nombre').value.trim(), mail = document.getElementById('pf-email').value.trim().toLowerCase();
@@ -2209,9 +2328,9 @@
       if (!/^\S+@\S+\.\S+$/.test(mail)) return aviso('Ese correo no parece válido');
       var telIn = document.getElementById('pf-tel').value.trim(), telN = telIn ? normalizarTel(telIn) : null;
       if (telIn && !telN) return aviso('Revisa tu WhatsApp: por ejemplo 9 1234 5678');
-      var sxp = document.querySelector('input[name="pf-sexo"]:checked');
+      var sxp = document.querySelector('input[name="pf-sexo"]:checked'), est = parseInt(document.getElementById('pf-est').value, 10);
       var cambios = { nombre: nom, nacimiento: document.getElementById('pf-nac').value || null, sexo: sxp ? sxp.value : null, telefono: telN,
-        objetivo: document.getElementById('pf-obj').value || null };
+        objetivo: document.getElementById('pf-obj').value || null, estatura: est >= 100 && est <= 230 ? est : null };
       var bp = f.querySelector('button[type=submit]'); bp.disabled = true;
       return (async function () {
         try {

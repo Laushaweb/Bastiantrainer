@@ -171,6 +171,23 @@
   .foto-acc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .mosaico{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:3px;margin-top:10px}
   .mosaico img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+  .nombre-acento{color:var(--acento)}
+  /* salud */
+  .medidas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .medida{display:flex;flex-direction:column;gap:2px;padding:12px;background:var(--tarjeta);border:1px solid var(--borde)}
+  .medida-nom{font-size:13px;color:var(--texto-suave)}
+  .medida strong{font-size:20px}
+  .medida-dif{font-size:12px;color:var(--texto-suave)}
+  .medida-dif.bien{color:var(--ok)}
+  .medida-dif.ojo{color:var(--alerta)}
+  .chispa{width:100%;height:32px;margin-top:6px}
+  .kcal-hoy{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;padding:6px 12px;border:1px solid var(--borde);font-weight:700}
+  .kcal-hoy .i{width:18px;height:18px;color:var(--alerta)}
+  .kcal-hoy small{font-weight:400;color:var(--texto-suave)}
+  .tabla-med{display:grid;gap:4px;font-size:13px}
+  .tm-fila{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr .9fr 36px;gap:4px;align-items:center;padding:6px 8px;background:var(--tarjeta);border:1px solid var(--borde)}
+  .tm-cab{background:none;border:0;color:var(--texto-suave);font-weight:700;font-size:12px}
+  .tm-fila .icono{width:32px;height:32px;min-height:32px}
   /* mi perfil */
   .avatar-btn{width:40px;height:40px;padding:0;border:0;background:none;cursor:pointer;margin-left:6px;border-radius:50%}
   .avatar-foto{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;overflow:hidden;background:#2A3238;color:#D5DCE0;font-weight:800;font-size:15px;border:2px solid #3A444B;flex:none}
