@@ -148,7 +148,7 @@
   .sug-lista li{padding:12px 14px;background:var(--tarjeta);border:1px solid var(--borde)}
   .sug-lista p{margin:6px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere}
   .sug-meta{font-size:13px;color:var(--texto-suave)}
-  .aviso-fotos{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 12px;padding:12px 14px;border:1px solid rgba(92,184,255,.45);background:rgba(92,184,255,.08);color:var(--texto);font-weight:700;font-size:15px;text-align:left;cursor:pointer}
+  .aviso-fotos{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--acento) 45%,transparent);background:color-mix(in srgb,var(--acento) 8%,transparent);color:var(--texto);font-weight:700;font-size:15px;text-align:left;cursor:pointer}
   .aviso-fotos .i{width:20px;height:20px;color:var(--acento);flex:none}
   .aviso-fotos span{flex:1}
   .av-fila .av-flecha{font-size:26px;color:var(--texto-suave);transition:transform .15s;padding:0 6px}
@@ -171,6 +171,18 @@
   .foto-acc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .mosaico{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:3px;margin-top:10px}
   .mosaico img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+  /* mi perfil */
+  .avatar-btn{width:40px;height:40px;padding:0;border:0;background:none;cursor:pointer;margin-left:6px;border-radius:50%}
+  .avatar-foto{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;overflow:hidden;background:#2A3238;color:#D5DCE0;font-weight:800;font-size:15px;border:2px solid #3A444B;flex:none}
+  .avatar-foto img{width:100%;height:100%;object-fit:cover;display:block}
+  .avatar-foto.grande{width:96px;height:96px;font-size:32px;border-width:3px}
+  .perfil-foto{display:flex;align-items:center;gap:18px}
+  .perfil-foto.subiendo{opacity:.5;pointer-events:none}
+  .colores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .color-op{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 10px;border:1px solid var(--borde);background:var(--tarjeta);color:var(--texto);font-weight:600;cursor:pointer}
+  .color-op span{width:20px;height:20px;border-radius:50%;background:var(--c);flex:none}
+  .color-op[aria-pressed="true"]{border-color:var(--c);box-shadow:inset 0 0 0 2px var(--c)}
+  .fila-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .cabecera-dia{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:6px 0 12px}
   .cabecera-dia h2{font-size:28px}
@@ -254,7 +266,7 @@
   .estado.activo{background:rgba(75,211,139,.15);color:var(--ok)}
   .estado.pendiente{background:rgba(255,181,71,.15);color:var(--alerta)}
   .estado.vencido{background:rgba(255,107,107,.15);color:var(--error)}
-  .estado.admin{background:rgba(92,184,255,.15);color:var(--acento)}
+  .estado.admin{background:color-mix(in srgb,var(--acento) 15%,transparent);color:var(--acento)}
   .seccion{margin-top:24px}
   .seccion>h3{font-family:'Anton',sans-serif;font-style:italic;font-weight:400;text-transform:uppercase;font-size:22px;margin:0 0 10px}
   .dia-ed{background:var(--tarjeta);border:1px solid var(--borde);margin-bottom:14px}
@@ -308,7 +320,7 @@
   .sexo-campo legend{font-size:14px;font-weight:600;color:var(--texto-suave);padding:0;margin-bottom:6px}
   .sexo-opciones{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .sexo-opciones label{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;border:1px solid #2A3A45;background:var(--fondo-2);cursor:pointer;font-weight:600;color:var(--texto)}
-  .sexo-opciones label:has(input:checked){border-color:var(--acento);background:rgba(92,184,255,.12)}
+  .sexo-opciones label:has(input:checked){border-color:var(--acento);background:color-mix(in srgb,var(--acento) 12%,transparent)}
   .sexo-opciones input{width:20px;min-height:20px;height:20px;accent-color:var(--acento);margin:0}
   .aviso{position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:40;background:var(--texto);color:var(--fondo);padding:10px 16px;font-weight:700;font-size:14px;max-width:90vw}
   .demo{background:var(--alerta);color:#2a1a00;text-align:center;font-size:13px;font-weight:700;padding:6px 12px}
@@ -327,7 +339,8 @@
     <a class="marca" href="../"><img src="../logo.png" alt=""><span>Bastian Ortubia</span></a>
     <div style="display:flex;align-items:center;gap:4px">
       <button class="boton-texto oculto" id="btn-cambiar-vista" type="button"></button>
-      <button class="boton-texto" id="btn-salir" type="button">Salir</button>
+      <button class="boton-texto oculto" id="btn-salir" type="button">Salir</button>
+      <button class="avatar-btn oculto" id="btn-perfil" type="button" aria-label="Mi perfil"></button>
     </div>
   </div>
 </header>

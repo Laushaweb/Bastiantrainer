@@ -316,6 +316,11 @@
         yo.telefono = d; return res(d);
       },
       salir: function () { yo = null; return res(null); },
+      actualizarMiPerfil: function (c) { Object.assign(yo, c); return res(Object.assign({}, yo)); },
+      cambiarMiCorreo: function (email) { yo.email = email; return res(null); },
+      cambiarMiClave: function () { return res(null); },
+      cambiarClaveDe: function () { return res(null); },
+      subirFotoPerfil: function (blob) { return res(URL.createObjectURL(blob)); },
       perfil: function (id) { return res(D.perfiles.find(function (p) { return p.id === id; })); },
       rutina: function (aid) {
         var ds = D.dias.filter(function (d) { return d.alumno_id === aid; }).sort(porOrden);
@@ -490,6 +495,68 @@
   }
 
   // =====================================================================
+  //  Mi perfil: foto, datos, color del panel y clave
+  // =====================================================================
+  var COLORES = { azul: ['Azul', '#5CB8FF'], rosado: ['Rosado', '#FF7EB6'], morado: ['Morado', '#A98BFF'], naranjo: ['Naranjo', '#FFA24C'], amarillo: ['Amarillo', '#F2D04B'], turquesa: ['Turquesa', '#2ED3C6'] };
+  var OBJETIVOS = { bajar: 'Bajar grasa', musculo: 'Ganar músculo', rendimiento: 'Mejorar rendimiento', salud: 'Salud general' };
+  function aplicarColor(c) { document.documentElement.style.setProperty('--acento', (COLORES[c] || COLORES.azul)[1]); }
+  function edadDe(f) {
+    if (!f) return null;
+    var n = new Date(f + 'T12:00:00'), h = new Date(), e = h.getFullYear() - n.getFullYear();
+    if (h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) e--;
+    return e >= 0 && e < 120 ? e : null;
+  }
+  function avatarHtml(p, clase) {
+    return '<span class="avatar-foto' + (clase ? ' ' + clase : '') + '" aria-hidden="true">' + (p && p.foto ? '<img src="' + esc(p.foto) + '" alt="">' : esc(iniciales(p ? p.nombre : ''))) + '</span>';
+  }
+  function pintarAvatar() {
+    var b = document.getElementById('btn-perfil');
+    if (!S.perfil) { b.classList.add('oculto'); return; }
+    b.innerHTML = avatarHtml(S.perfil); b.classList.remove('oculto');
+  }
+  function volverDePerfil() {
+    S.enPerfil = false; window.scrollTo(0, 0);
+    if (S.perfil.rol === 'admin') return S.miRutina ? abrirMiRutina() : abrirPanel();
+    S.alumno = S.perfil;
+    var e = estadoDe(S.perfil);
+    if (e === 'pendiente' || e === 'vencido') return renderBloqueo(e);
+    return cargarRutina();
+  }
+  function renderPerfil() {
+    S.enPerfil = true; cerrarTimer(); mostrarCabecera(true); window.scrollTo(0, 0);
+    var p = S.perfil, ed = edadDe(p.nacimiento);
+    var h = '<button class="volver" type="button" data-accion="cerrar-perfil">' + ic('volver') + ' Volver</button>' +
+      '<div class="saludo"><p class="suave peq" style="margin:0">Tu cuenta</p><h1 class="display">Mi perfil</h1></div>' +
+      '<section class="seccion perfil-foto">' + avatarHtml(p, 'grande') + '<div class="foto-bib-botones">' +
+      '<label class="boton boton-borde boton-chico">' + ic('camara') + (p.foto ? 'Cambiar foto' : 'Subir foto') + '<input type="file" accept="image/*" data-foto-perfil hidden></label>' +
+      (p.foto ? '<button class="boton-texto boton-peligro" type="button" data-accion="quitar-foto-perfil">Quitar</button>' : '') + '</div></section>' +
+      '<section class="seccion"><h3>Color del panel</h3><div class="colores" role="group" aria-label="Color del panel">' +
+      Object.keys(COLORES).map(function (k) {
+        return '<button type="button" class="color-op" data-color="' + k + '" aria-pressed="' + ((p.color || 'azul') === k) + '" style="--c:' + COLORES[k][1] + '"><span></span>' + COLORES[k][0] + '</button>';
+      }).join('') + '</div></section>' +
+      '<section class="seccion"><h3>Mis datos</h3><form id="form-perfil">' +
+      '<div class="campo"><label for="pf-nombre">Nombre</label><input id="pf-nombre" required maxlength="80" value="' + esc(p.nombre || '') + '" autocomplete="name"></div>' +
+      '<div class="campo"><label for="pf-email">Correo</label><input id="pf-email" type="email" required maxlength="120" value="' + esc(p.email || '') + '" autocomplete="email"><p class="peq suave" style="margin:6px 0 0">Con este correo entras a la página.</p></div>' +
+      '<div class="campo"><label for="pf-nac">Fecha de nacimiento</label><input id="pf-nac" type="date" value="' + esc(p.nacimiento || '') + '" max="' + hoy() + '">' +
+      '<p class="peq suave" id="pf-edad" style="margin:6px 0 0">' + (ed != null ? ed + ' años' : '') + '</p></div>' +
+      '<fieldset class="campo sexo-campo"><legend>Sexo</legend><div class="sexo-opciones">' +
+      '<label><input type="radio" name="pf-sexo" value="hombre"' + (p.sexo === 'hombre' ? ' checked' : '') + '> Hombre</label>' +
+      '<label><input type="radio" name="pf-sexo" value="mujer"' + (p.sexo === 'mujer' ? ' checked' : '') + '> Mujer</label></div></fieldset>' +
+      '<div class="campo"><label for="pf-tel">WhatsApp</label><input id="pf-tel" type="tel" inputmode="tel" maxlength="20" value="' + esc(p.telefono ? fmtTel(p.telefono) : '') + '" placeholder="9 1234 5678"></div>' +
+      '<div class="campo"><label for="pf-obj">Objetivo</label><select id="pf-obj"><option value="">Sin elegir</option>' +
+      Object.keys(OBJETIVOS).map(function (k) { return '<option value="' + k + '"' + (p.objetivo === k ? ' selected' : '') + '>' + OBJETIVOS[k] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fila-2"><div class="campo"><label for="pf-peso">Peso (kg)</label><input id="pf-peso" type="number" inputmode="decimal" min="20" max="300" step="0.1" value="' + (p.peso || '') + '"></div>' +
+      '<div class="campo"><label for="pf-est">Estatura (cm)</label><input id="pf-est" type="number" inputmode="numeric" min="100" max="230" step="1" value="' + (p.estatura || '') + '"></div></div>' +
+      '<button class="boton" type="submit">Guardar mis datos</button></form></section>' +
+      '<section class="seccion"><h3>Cambiar clave</h3><form id="form-clave">' +
+      '<div class="campo"><label for="pc-1">Clave nueva</label><input id="pc-1" type="password" minlength="6" maxlength="72" required autocomplete="new-password"></div>' +
+      '<div class="campo"><label for="pc-2">Confirmar clave nueva</label><input id="pc-2" type="password" minlength="6" maxlength="72" required autocomplete="new-password"></div>' +
+      '<button class="boton boton-borde" type="submit">Cambiar clave</button></form></section>' +
+      '<section class="seccion" style="border-bottom:0"><button class="boton boton-borde" type="button" data-accion="cerrar-sesion" style="width:100%">Cerrar sesión</button></section>';
+    app.innerHTML = h;
+  }
+
+  // =====================================================================
   //  Entrada según el perfil
   // =====================================================================
   async function iniciar(usuario) {
@@ -497,6 +564,7 @@
       var p = await api.perfil(usuario.id);
       if (!p) { mostrarCabecera(true); app.innerHTML = '<div class="vacio"><p>No encontramos tu perfil. Escríbele al profe.</p></div>'; return; }
       S.perfil = p;
+      aplicarColor(p.color); pintarAvatar();
       mostrarCabecera(true);
       dejarDeVigilar();
       if (p.rol === 'admin') return abrirPanel();
@@ -1140,7 +1208,13 @@
       '<label class="peq suave" style="display:inline-flex;align-items:center;gap:6px;margin-top:4px">Sexo ' +
       '<select id="p-sexo" style="min-height:36px;width:auto;padding:4px 8px"><option value="">Sin indicar</option>' +
       '<option value="hombre"' + (a.sexo === 'hombre' ? ' selected' : '') + '>Hombre</option>' +
-      '<option value="mujer"' + (a.sexo === 'mujer' ? ' selected' : '') + '>Mujer</option></select></label></div>' +
+      '<option value="mujer"' + (a.sexo === 'mujer' ? ' selected' : '') + '>Mujer</option></select></label>' +
+      (function () {
+        var ed = edadDe(a.nacimiento), xs = [];
+        if (ed != null) xs.push(ed + ' años'); if (a.objetivo && OBJETIVOS[a.objetivo]) xs.push(OBJETIVOS[a.objetivo]);
+        if (a.peso) xs.push(fmtKg(a.peso) + ' kg'); if (a.estatura) xs.push(a.estatura + ' cm');
+        return xs.length ? '<p class="peq suave" style="margin:4px 0 0">' + esc(xs.join(' · ')) + '</p>' : '';
+      })() + '</div>' +
       '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></div>' +
       (a.telefono ? '<a class="boton ancho boton-wa" href="' + esc(waA(a.telefono, mensajeAlumno(a))) + '" target="_blank" rel="noopener" style="margin-bottom:14px">' + ic('whatsapp') +
         (e === 'pendiente' ? 'Escribirle para ofrecerle un plan' : e === 'vencido' ? 'Escribirle para renovar' : 'Escribirle por WhatsApp') + '</a>' :
@@ -1215,6 +1289,16 @@
           '<span>' + esc(fmtFecha(f.fecha)) + (f.estado === 'aprobada' ? ' · en el inicio' : '') + '</span></a>';
       }).join('') + '</div>';
       h += '</section>';
+    }
+
+    // Clave: el profe le pone una nueva sin ver la anterior
+    if (!(S.perfil && S.perfil.id === a.id)) {
+      h += '<section class="seccion"><h3>Clave de acceso</h3>' + (P.claveAbierta ?
+        '<form id="form-clave-alumno"><p class="peq suave" style="margin:-4px 0 10px">Escribe la clave nueva que quieras darle (por ejemplo 123456) y avísale por WhatsApp. No se puede ver la clave anterior.</p>' +
+        '<div class="campo"><label for="pa-1">Clave nueva</label><input id="pa-1" type="text" minlength="6" maxlength="72" required autocomplete="off"></div>' +
+        '<div class="campo"><label for="pa-2">Confirmar clave nueva</label><input id="pa-2" type="text" minlength="6" maxlength="72" required autocomplete="off"></div>' +
+        '<div class="acciones"><button class="boton" type="submit">Cambiar clave</button><button class="boton boton-borde" type="button" data-accion="clave-alumno">Cancelar</button></div></form>' :
+        '<p class="peq suave" style="margin:-4px 0 10px">Si se le olvidó, puedes ponerle una nueva.</p><button class="boton boton-borde boton-chico" type="button" data-accion="clave-alumno">Cambiar su clave</button>') + '</section>';
     }
 
     // Registros
@@ -1735,6 +1819,29 @@
   }
 
 
+  // Foto de perfil: recorte cuadrado al centro, 400 px
+  function fotoCuadrada(file) {
+    return new Promise(function (ok2, mal) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var lado = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas'); c.width = c.height = 400;
+        c.getContext('2d').drawImage(img, (img.naturalWidth - lado) / 2, (img.naturalHeight - lado) / 2, lado, lado, 0, 0, 400, 400);
+        URL.revokeObjectURL(url); c.toBlob(function (b) { b ? ok2(b) : mal(new Error('No se pudo leer la foto')); }, 'image/jpeg', 0.85);
+      };
+      img.onerror = function () { mal(new Error('No se pudo leer la foto')); };
+      img.src = url;
+    });
+  }
+  async function subirFotoPerfil(input) {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    var caja = input.closest('.perfil-foto'); caja.classList.add('subiendo');
+    try {
+      var url = await api.subirFotoPerfil(await fotoCuadrada(file));
+      S.perfil = await api.actualizarMiPerfil({ foto: url }); pintarAvatar(); renderPerfil(); aviso('Foto de perfil lista');
+    } catch (e) { aviso(errorTxt(e)); caja.classList.remove('subiendo'); }
+  }
+
   async function subirFotoDia(input) {
     var file = input.files && input.files[0];
     if (!file) return;
@@ -1783,6 +1890,21 @@
     if (d.demo) { var u = await api.demoEntrar(d.demo); return iniciar(u); }
     if (d.modo) return renderLogin(d.modo);
     if (d.accion === 'recargar') { var us = await api.sesion(); return us ? iniciar(us) : renderLogin(); }
+
+    // mi perfil
+    if (d.accion === 'cerrar-perfil') return volverDePerfil();
+    if (d.accion === 'cerrar-sesion') return document.getElementById('btn-salir').click();
+    if (d.color) {
+      aplicarColor(d.color);
+      app.querySelectorAll('[data-color]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.color === d.color); });
+      try { S.perfil = await api.actualizarMiPerfil({ color: d.color }); aviso('Color guardado'); } catch (e) { aviso(errorTxt(e)); }
+      return;
+    }
+    if (d.accion === 'quitar-foto-perfil') {
+      try { S.perfil = await api.actualizarMiPerfil({ foto: null }); pintarAvatar(); renderPerfil(); aviso('Foto quitada'); } catch (e) { aviso(errorTxt(e)); }
+      return;
+    }
+    if (d.accion === 'clave-alumno') { P.claveAbierta = !P.claveAbierta; return renderAlumnoProfe(); }
 
     // sugerencias
     if (d.accion === 'ver-sug') return abrirSugerencias();
@@ -2037,6 +2159,8 @@
     if (ev.target.dataset && ev.target.dataset.foto) { subirFotoCampo(ev.target); return; }
     if (ev.target.hasAttribute && ev.target.hasAttribute('data-foto-bib')) { subirFotoBib(ev.target); return; }
     if (ev.target.hasAttribute && ev.target.hasAttribute('data-foto-dia')) { subirFotoDia(ev.target); return; }
+    if (ev.target.hasAttribute && ev.target.hasAttribute('data-foto-perfil')) { subirFotoPerfil(ev.target); return; }
+    if (ev.target.id === 'pf-nac') { var ed = edadDe(ev.target.value); document.getElementById('pf-edad').textContent = ed != null ? ed + ' años' : ''; return; }
     if (ev.target.id === 'p-sexo') {
       var Ps = S.profe, nuevoSx = ev.target.value || null;
       api.actualizarPerfil(Ps.sel.id, { sexo: nuevoSx }).then(function (n) {
@@ -2069,6 +2193,38 @@
 
   app.addEventListener('submit', function (ev) {
     var f = ev.target, P = S.profe;
+    if (f.id === 'form-perfil') {
+      ev.preventDefault();
+      var nom = document.getElementById('pf-nombre').value.trim(), mail = document.getElementById('pf-email').value.trim().toLowerCase();
+      if (!nom) return aviso('Escribe tu nombre');
+      if (!/^\S+@\S+\.\S+$/.test(mail)) return aviso('Ese correo no parece válido');
+      var telIn = document.getElementById('pf-tel').value.trim(), telN = telIn ? normalizarTel(telIn) : null;
+      if (telIn && !telN) return aviso('Revisa tu WhatsApp: por ejemplo 9 1234 5678');
+      var sxp = document.querySelector('input[name="pf-sexo"]:checked'), peso = parseFloat(document.getElementById('pf-peso').value), est = parseInt(document.getElementById('pf-est').value, 10);
+      var cambios = { nombre: nom, nacimiento: document.getElementById('pf-nac').value || null, sexo: sxp ? sxp.value : null, telefono: telN,
+        objetivo: document.getElementById('pf-obj').value || null, peso: peso >= 20 && peso <= 300 ? Math.round(peso * 10) / 10 : null, estatura: est >= 100 && est <= 230 ? est : null };
+      var bp = f.querySelector('button[type=submit]'); bp.disabled = true;
+      return (async function () {
+        try {
+          if (mail !== (S.perfil.email || '').toLowerCase()) await api.cambiarMiCorreo(mail);
+          S.perfil = await api.actualizarMiPerfil(cambios); S.perfil.email = mail;
+          pintarAvatar(); aviso('Datos guardados');
+        } catch (e) { aviso(errorTxt(e)); }
+        bp.disabled = false;
+      })();
+    }
+    if (f.id === 'form-clave' || f.id === 'form-clave-alumno') {
+      ev.preventDefault();
+      var pre = f.id === 'form-clave' ? 'pc' : 'pa', c1 = document.getElementById(pre + '-1').value, c2 = document.getElementById(pre + '-2').value;
+      if (c1.length < 6) return aviso('La clave debe tener al menos 6 caracteres');
+      if (c1 !== c2) return aviso('Las dos claves no coinciden');
+      var bc = f.querySelector('button[type=submit]'); bc.disabled = true;
+      var prom = f.id === 'form-clave' ? api.cambiarMiClave(c1) : api.cambiarClaveDe(S.profe.sel.id, c1);
+      return prom.then(function () {
+        f.reset(); aviso(f.id === 'form-clave' ? 'Clave cambiada. La próxima vez entra con la nueva.' : 'Clave cambiada. Avísale al alumno cuál es.');
+        if (f.id === 'form-clave-alumno') { S.profe.claveAbierta = false; renderAlumnoProfe(); }
+      }).catch(function (e) { aviso(errorTxt(e)); }).then(function () { bc.disabled = false; });
+    }
     if (f.id === 'form-sug') {
       ev.preventDefault();
       var txt = document.getElementById('sug-texto').value.trim();
@@ -2188,12 +2344,15 @@
     if (ev.target.id === 'grupos-ed') BIB.gruposAbierto = ev.target.open;
   }, true);
 
+  document.getElementById('btn-perfil').addEventListener('click', function () { if (S.perfil) renderPerfil(); });
+
   document.getElementById('btn-salir').addEventListener('click', async function () {
     if (hayCambios() && !confirmar(this, 'Tienes cambios sin guardar. Toca de nuevo para salir igual')) return;
     PG.datos = null; S.profe.vista = 'alumnos';
     cerrarTimer(); dejarDeVigilar();
     await api.salir();
-    S.perfil = null; S.alumno = null; S.previa = false; S.profe.sel = null; S.diaSel = null;
+    S.perfil = null; S.alumno = null; S.previa = false; S.profe.sel = null; S.diaSel = null; S.enPerfil = false; S.miRutina = false;
+    aplicarColor('azul'); pintarAvatar();
     renderLogin();
   });
   document.getElementById('btn-cambiar-vista').addEventListener('click', function () {
