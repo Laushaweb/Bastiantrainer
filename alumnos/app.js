@@ -799,7 +799,7 @@
     var html = '';
     if (S.previa) html += '<p class="msg" style="margin-top:16px">Vista previa: así ve su rutina ' + esc(S.alumno.nombre) + '. Aquí no se guardan series.</p>';
     html += '<div class="saludo"><p class="suave peq" style="margin:0">' + esc(DIAS[diaSemanaHoy()]) + ' ' + esc(fmtFecha(hoy())) + '</p>' +
-      '<h1 class="display">' + (S.previa ? 'Rutina de ' : 'Vamos, ') + esc(nombre) + '</h1>' +
+      '<h1 class="display">' + (S.previa ? 'Rutina de ' : 'Vamos, ') + '<span class="nombre-acento">' + esc(nombre) + '</span></h1>' +
       lineaPlan(S.alumno) + '</div>';
     if (S.historial) { app.innerHTML = html + historialHtml(); return; }
     if (S.miRutina || (api.fotosDe && S.rutina.length)) html += '<div class="botones-saludo">' +
