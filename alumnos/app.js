@@ -725,7 +725,7 @@
   }
 
   // ---------- Historial del alumno: calendario por mes, detalle del día y su foto ----------
-  var ESTADO_FOTO = { pendiente: 'Esperando que el profe la apruebe para la página', aprobada: 'Aparece en la página del profe', privada: 'La ven tú y tu profe (no sale en la página)' };
+  var ESTADO_FOTO = { pendiente: 'Esperando que el profe la apruebe para el inicio', aprobada: 'Sale en el inicio de la página del profe', privada: 'La ven tú y tu profe (no sale en el inicio)' };
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   function sesionDelDia(f) {
     var regs = S.regs.filter(function (r) { return r.fecha === f; });
@@ -774,8 +774,8 @@
     }
     if (foto) h += '<figure class="hist-foto"><img src="' + esc(foto.url) + '" alt="Tu foto de ese día"><figcaption><span>' + ESTADO_FOTO[foto.estado] + '</span>' +
       '<button class="boton-texto boton-peligro" type="button" data-borrar-foto="' + foto.id + '">Borrar foto</button></figcaption>' +
-      (foto.estado === 'privada' ? '<button class="boton boton-borde boton-chico" type="button" data-foto-publica="' + foto.id + '">Enviar al profe para la página</button>'
-        : '<button class="boton-texto" type="button" data-foto-privada="' + foto.id + '" style="color:var(--acento)">Que no salga en la página</button>') + '</figure>';
+      (foto.estado === 'privada' ? '<button class="boton boton-borde boton-chico" type="button" data-foto-publica="' + foto.id + '">Que salga en el inicio</button>'
+        : '<button class="boton-texto" type="button" data-foto-privada="' + foto.id + '" style="color:var(--acento)">Que no salga en el inicio</button>') + '</figure>';
     return h + '</section>';
   }
 
@@ -832,10 +832,13 @@
       html += '<div class="vacio"><h2 class="display" style="font-size:30px">Rutina lista</h2><p class="suave">Buen trabajo. Nos vemos en la próxima.</p>';
       if (api.fotosDe && !S.previa) {
         if (fotoHoy) html += '<div class="foto-hoy"><img src="' + esc(fotoHoy.url) + '" alt="Tu foto de hoy"><div><strong>Foto de hoy guardada</strong><p class="peq suave">' + ESTADO_FOTO[fotoHoy.estado] + '</p>' +
-          '<button class="boton-texto" type="button" data-accion="historial" style="color:var(--acento)">Verla en mi progreso</button></div></div>';
+          (fotoHoy.estado === 'privada'
+            ? '<button class="boton boton-borde boton-chico" type="button" data-foto-publica="' + fotoHoy.id + '" style="margin:2px 0 8px">Que salga en el inicio</button>'
+            : '<button class="boton-texto" type="button" data-foto-privada="' + fotoHoy.id + '" style="display:block;margin:0 0 4px;padding-left:0">Que no salga en el inicio</button>') +
+          '<button class="boton-texto" type="button" data-accion="historial" style="color:var(--acento);padding-left:0">Verla en mi progreso</button></div></div>';
         else html += '<div class="subir-foto"><p class="foto-invita"><strong>Mira tu avance día a día</strong>Sácate una foto después de cada entrenamiento y compárala en Mi progreso. Tu profe también la ve para seguir tu progreso.</p>' +
           '<label class="boton">' + ic('camara') + 'Sacarme la foto de hoy<input type="file" accept="image/*" data-foto-dia hidden></label>' +
-          '<label class="check-linea"><input type="checkbox" id="foto-publica"> Que también pueda aparecer en la página del profe</label>' +
+          '<label class="check-linea"><input type="checkbox" id="foto-publica"> Que también salga en el inicio de la página del profe</label>' +
           '<p class="peq suave" style="margin:6px 0 0">Si la marcas, el profe la revisa antes de mostrarla. Evita que salgan otras personas sin su permiso.</p></div>';
       }
       html += '</div>';
@@ -1943,7 +1946,7 @@
       try {
         var nf = await api.visibilidadFoto(idV, pub);
         S.fotos = S.fotos.map(function (f) { return f.id === idV ? nf : f; });
-        aviso(pub ? 'Enviada: el profe la revisa para la página' : 'Listo, ya no va a la página'); renderAlumno();
+        aviso(pub ? 'Listo: el profe la revisa y, si la aprueba, sale en el inicio' : 'Listo, no saldrá en el inicio'); renderAlumno();
       } catch (e) { aviso(errorTxt(e)); }
       return;
     }
