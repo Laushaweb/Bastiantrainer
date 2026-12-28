@@ -543,6 +543,24 @@
     if (e === 'pendiente' || e === 'vencido') return renderBloqueo(e);
     return cargarRutina();
   }
+  // Ficha física en Mi perfil: solo para ver; la llena el profe cada mes
+  function fichaFisicaAlumno(p) {
+    if (p.rol === 'admin') return '';
+    if (S.meds === undefined && api.mediciones) {
+      api.mediciones(p.id).then(function (m) { S.meds = m || []; if (S.enPerfil) renderPerfil(); }).catch(function () { S.meds = []; });
+      return '';
+    }
+    var md = S.meds || [], u = md[md.length - 1], ed = edadDe(p.nacimiento);
+    var dato = function (k, v) { return '<div class="ff-dato"><span>' + k + '</span><strong>' + v + '</strong></div>'; };
+    return '<section class="seccion ficha-fisica"><div class="ff-cab"><h3 style="margin:0">Mi ficha física</h3>' +
+      (u ? '<span class="peq suave">Medida el ' + esc(fmtFecha(u.fecha)) + '</span>' : '') + '</div><div class="ff-datos">' +
+      dato('Estatura', p.estatura ? p.estatura + ' cm' : '—') + dato('Edad', ed != null ? ed + ' años' : '—') + dato('Objetivo', p.objetivo && OBJETIVOS[p.objetivo] ? OBJETIVOS[p.objetivo] : '—') +
+      dato('Peso', u && u.peso != null ? fmtNum(u.peso) + ' kg' : '—') + dato('Grasa', u && u.grasa != null ? fmtNum(u.grasa) + ' %' : '—') +
+      dato('Cintura', u && u.cintura != null ? fmtNum(u.cintura) + ' cm' : '—') + dato('Brazo', u && u.brazo != null ? fmtNum(u.brazo) + ' cm' : '—') + '</div>' +
+      '<p class="peq suave" style="margin:10px 0 0">' + (md.length ? 'Tu profe te mide cada mes. Mira cómo vas en ' : 'Tu profe todavía no te mide. Cuando lo haga, verás tus medidas aquí y tu avance en ') +
+      '<button class="boton-texto" type="button" data-accion="historial-desde-perfil" style="color:var(--acento);padding:0;min-height:0">Mi progreso</button>.</p></section>';
+  }
+
   function renderPerfil() {
     S.enPerfil = true; cerrarTimer(); mostrarCabecera(true); window.scrollTo(0, 0);
     var p = S.perfil, ed = edadDe(p.nacimiento);
@@ -555,6 +573,7 @@
       Object.keys(COLORES).map(function (k) {
         return '<button type="button" class="color-op" data-color="' + k + '" aria-pressed="' + ((p.color || 'azul') === k) + '" style="--c:' + COLORES[k][1] + '"><span></span>' + COLORES[k][0] + '</button>';
       }).join('') + '</div></section>' +
+      fichaFisicaAlumno(p) +
       '<section class="seccion"><h3>Mis datos</h3><form id="form-perfil">' +
       '<div class="campo"><label for="pf-nombre">Nombre</label><input id="pf-nombre" required maxlength="80" value="' + esc(p.nombre || '') + '" autocomplete="name"></div>' +
       '<div class="campo"><label for="pf-email">Correo</label><input id="pf-email" type="email" required maxlength="120" value="' + esc(p.email || '') + '" autocomplete="email"><p class="peq suave" style="margin:6px 0 0">Con este correo entras a la página.</p></div>' +
@@ -564,7 +583,6 @@
       '<label><input type="radio" name="pf-sexo" value="hombre"' + (p.sexo === 'hombre' ? ' checked' : '') + '> Hombre</label>' +
       '<label><input type="radio" name="pf-sexo" value="mujer"' + (p.sexo === 'mujer' ? ' checked' : '') + '> Mujer</label></div></fieldset>' +
       '<div class="campo"><label for="pf-tel">WhatsApp</label><input id="pf-tel" type="tel" inputmode="tel" maxlength="20" value="' + esc(p.telefono ? fmtTel(p.telefono) : '') + '" placeholder="9 1234 5678"></div>' +
-      '<div class="campo"><span class="etiqueta">Estatura</span><p class="dato-fijo">' + (p.estatura ? p.estatura + ' cm' : 'Sin anotar') + '</p><p class="peq suave" style="margin:4px 0 0">La anota tu profe cuando te mide.</p></div>' +
       '<div class="campo"><label for="pf-obj">Objetivo</label><select id="pf-obj"><option value="">Sin elegir</option>' +
       Object.keys(OBJETIVOS).map(function (k) { return '<option value="' + k + '"' + (p.objetivo === k ? ' selected' : '') + '>' + OBJETIVOS[k] + '</option>'; }).join('') + '</select></div>' +
 
@@ -2020,6 +2038,13 @@
 
     // mi perfil
     if (d.accion === 'cerrar-perfil') return volverDePerfil();
+    if (d.accion === 'historial-desde-perfil') {
+      S.enPerfil = false; S.alumno = S.perfil;
+      var eH = estadoDe(S.perfil);
+      if (eH === 'pendiente' || eH === 'vencido') return volverDePerfil();
+      S.historial = true; S.histMes = hoy().slice(0, 7); S.histSel = null; window.scrollTo(0, 0);
+      return cargarRutina();
+    }
     if (d.accion === 'cerrar-sesion') return document.getElementById('btn-salir').click();
     if (d.color) {
       aplicarColor(d.color);
