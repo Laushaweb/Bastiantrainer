@@ -176,6 +176,9 @@
       },
       alumnos: async function () { return ok(await sb.from('perfiles').select('*').order('nombre')); },
       actualizarPerfil: async function (id, c) { return ok(await sb.from('perfiles').update(c).eq('id', id).select().single()); },
+      mediciones: async function (aid) { return ok(await sb.from('mediciones').select('*').eq('alumno_id', aid).order('fecha', { ascending: true }).order('id', { ascending: true })); },
+      guardarMedicion: async function (m) { return ok(await sb.from('mediciones').insert(m).select().single()); },
+      borrarMedicion: async function (id) { ok(await sb.from('mediciones').delete().eq('id', id)); },
       guardarDia: async function (d) {
         var id = d.id; var c = Object.assign({}, d); delete c.id; delete c.ejercicios;
         return ok(id ? await sb.from('dias').update(c).eq('id', id).select().single() : await sb.from('dias').insert(c).select().single());
@@ -561,7 +564,7 @@
       '<label><input type="radio" name="pf-sexo" value="hombre"' + (p.sexo === 'hombre' ? ' checked' : '') + '> Hombre</label>' +
       '<label><input type="radio" name="pf-sexo" value="mujer"' + (p.sexo === 'mujer' ? ' checked' : '') + '> Mujer</label></div></fieldset>' +
       '<div class="campo"><label for="pf-tel">WhatsApp</label><input id="pf-tel" type="tel" inputmode="tel" maxlength="20" value="' + esc(p.telefono ? fmtTel(p.telefono) : '') + '" placeholder="9 1234 5678"></div>' +
-      '<div class="campo"><label for="pf-est">Estatura (cm)</label><input id="pf-est" type="number" inputmode="numeric" min="100" max="230" step="1" value="' + (p.estatura || '') + '" placeholder="165"></div>' +
+      '<div class="campo"><span class="etiqueta">Estatura</span><p class="dato-fijo">' + (p.estatura ? p.estatura + ' cm' : 'Sin anotar') + '</p><p class="peq suave" style="margin:4px 0 0">La anota tu profe cuando te mide.</p></div>' +
       '<div class="campo"><label for="pf-obj">Objetivo</label><select id="pf-obj"><option value="">Sin elegir</option>' +
       Object.keys(OBJETIVOS).map(function (k) { return '<option value="' + k + '"' + (p.objetivo === k ? ' selected' : '') + '>' + OBJETIVOS[k] + '</option>'; }).join('') + '</select></div>' +
 
@@ -745,7 +748,7 @@
     var peso = ultimaCon(meds, 'peso'), grasa = ultimaCon(meds, 'grasa'), edad = edadDe(p.nacimiento), faltan = [];
     if (!peso) faltan.push('tu peso (lo anota tu profe)');
     if (grasa == null) {
-      if (!p.estatura) faltan.push('tu estatura (en Mi perfil)');
+      if (!p.estatura) faltan.push('tu estatura (la anota tu profe)');
       if (edad == null) faltan.push('tu fecha de nacimiento (en Mi perfil)');
       if (!p.sexo) faltan.push('si eres hombre o mujer (en Mi perfil)');
     }
@@ -1374,7 +1377,7 @@
     // Salud: mediciones mensuales que anota el profe
     if (a.rol !== 'admin') {
       var md = P.meds || [];
-      h += '<section class="seccion"><h3>Salud y medidas</h3>';
+      h += '<section class="seccion"><h3>Salud y medidas</h3><label class="peq suave est-linea">Estatura <input id="p-estatura" type="number" inputmode="numeric" min="100" max="230" step="1" value="' + (a.estatura || '') + '" placeholder="cm"> cm</label>';
       if (md.length) {
         h += '<div class="tabla-med" role="table"><div class="tm-fila tm-cab" role="row"><span>Fecha</span><span>Peso</span><span>Cintura</span><span>Brazo</span><span>Grasa</span><span></span></div>' +
           md.slice().reverse().map(function (m) {
@@ -2283,6 +2286,15 @@
     if (ev.target.hasAttribute && ev.target.hasAttribute('data-foto-dia')) { subirFotoDia(ev.target); return; }
     if (ev.target.hasAttribute && ev.target.hasAttribute('data-foto-perfil')) { subirFotoPerfil(ev.target); return; }
     if (ev.target.id === 'pf-nac') { var ed = edadDe(ev.target.value); document.getElementById('pf-edad').textContent = ed != null ? ed + ' años' : ''; return; }
+    if (ev.target.id === 'p-estatura') {
+      var Pe = S.profe, ve = parseInt(ev.target.value, 10), nuevaE = ve >= 100 && ve <= 230 ? ve : null;
+      if (ev.target.value && nuevaE == null) return aviso('Estatura entre 100 y 230 cm');
+      api.actualizarPerfil(Pe.sel.id, { estatura: nuevaE }).then(function (n) {
+        Object.assign(Pe.sel, n); var k = Pe.alumnos.findIndex(function (x) { return x.id === n.id; }); if (k >= 0) Pe.alumnos[k] = Pe.sel;
+        aviso('Estatura guardada'); renderAlumnoProfe();
+      }).catch(function (e) { aviso(errorTxt(e)); });
+      return;
+    }
     if (ev.target.id === 'p-sexo') {
       var Ps = S.profe, nuevoSx = ev.target.value || null;
       api.actualizarPerfil(Ps.sel.id, { sexo: nuevoSx }).then(function (n) {
@@ -2331,9 +2343,9 @@
       if (!/^\S+@\S+\.\S+$/.test(mail)) return aviso('Ese correo no parece válido');
       var telIn = document.getElementById('pf-tel').value.trim(), telN = telIn ? normalizarTel(telIn) : null;
       if (telIn && !telN) return aviso('Revisa tu WhatsApp: por ejemplo 9 1234 5678');
-      var sxp = document.querySelector('input[name="pf-sexo"]:checked'), est = parseInt(document.getElementById('pf-est').value, 10);
+      var sxp = document.querySelector('input[name="pf-sexo"]:checked');
       var cambios = { nombre: nom, nacimiento: document.getElementById('pf-nac').value || null, sexo: sxp ? sxp.value : null, telefono: telN,
-        objetivo: document.getElementById('pf-obj').value || null, estatura: est >= 100 && est <= 230 ? est : null };
+        objetivo: document.getElementById('pf-obj').value || null };
       var bp = f.querySelector('button[type=submit]'); bp.disabled = true;
       return (async function () {
         try {

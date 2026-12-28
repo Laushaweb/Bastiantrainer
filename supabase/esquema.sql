@@ -362,3 +362,24 @@ alter table public.perfiles
 --   actualizar_mi_perfil(datos jsonb)  -> el alumno cambia solo nombre, sexo, teléfono, nacimiento, objetivo, color y foto propia
 --   cambiar_mi_correo(nuevo text)      -> cambia el correo de ingreso (auth.users, identities y perfiles), sin confirmación por correo
 --   admin_cambiar_clave(alumno, clave) -> solo coaches; no sirve para cambiar la clave de otro coach
+
+-- ===== Salud: estatura (la anota el profe) y mediciones mensuales =====
+alter table public.perfiles add column if not exists estatura smallint check (estatura is null or estatura between 100 and 230);
+create table if not exists public.mediciones (
+  id bigint generated always as identity primary key,
+  alumno_id uuid not null references public.perfiles(id) on delete cascade,
+  fecha date not null default current_date,
+  peso numeric(5,1) check (peso is null or peso between 20 and 300),
+  grasa numeric(4,1) check (grasa is null or grasa between 3 and 70),
+  cintura numeric(5,1) check (cintura is null or cintura between 40 and 200),
+  brazo numeric(4,1) check (brazo is null or brazo between 15 and 70),
+  creado timestamptz not null default now(),
+  check (peso is not null or grasa is not null or cintura is not null or brazo is not null)
+);
+create index if not exists mediciones_alumno_fecha on public.mediciones (alumno_id, fecha);
+alter table public.mediciones enable row level security;
+create policy "mediciones ver propias o admin" on public.mediciones for select to authenticated
+  using (alumno_id = (select auth.uid()) or public.es_admin());
+create policy "mediciones anotar admin" on public.mediciones for insert to authenticated with check (public.es_admin());
+create policy "mediciones corregir admin" on public.mediciones for update to authenticated using (public.es_admin()) with check (public.es_admin());
+create policy "mediciones borrar admin" on public.mediciones for delete to authenticated using (public.es_admin());
