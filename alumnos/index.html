@@ -187,6 +187,16 @@
   .est-linea{display:inline-flex;align-items:center;gap:8px;margin:-4px 0 12px}
   .est-linea input{width:90px;min-height:38px;padding:4px 8px}
   .dato-fijo{margin:0;padding:12px 14px;background:var(--fondo-2);border:1px solid var(--borde);color:var(--texto)}
+  .ficha-fisica{background:var(--tarjeta);border:1px solid var(--borde);padding:16px;margin-top:16px}
+  .ff-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+  .ff-datos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  @media (max-width:380px){.ff-datos{grid-template-columns:repeat(2,1fr)}}
+  .ff-dato{display:flex;flex-direction:column;gap:2px;padding:8px 10px;background:var(--fondo-2);border:1px solid var(--borde);min-width:0}
+  .ff-dato>span:first-child{font-size:12px;color:var(--texto-suave)}
+  .ff-dato strong{font-size:15px;overflow-wrap:anywhere}
+  .ff-est{display:flex;align-items:center;gap:4px;font-weight:700}
+  .ff-est input{width:64px;flex:none;min-height:30px;padding:2px 4px;font-weight:700;-moz-appearance:textfield;appearance:textfield}
+  .ff-est input::-webkit-outer-spin-button,.ff-est input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
   .tabla-med{display:grid;gap:4px;font-size:13px}
   .tm-fila{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr .9fr 36px;gap:4px;align-items:center;padding:6px 8px;background:var(--tarjeta);border:1px solid var(--borde)}
   .tm-cab{background:none;border:0;color:var(--texto-suave);font-weight:700;font-size:12px}

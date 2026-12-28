@@ -1328,6 +1328,38 @@
 
     if (a.rol === 'admin') h += '<p style="margin-top:10px"><button class="boton boton-borde boton-chico" type="button" data-accion="previa">' + ic('play') + 'Ver su rutina como alumno</button></p>';
 
+    // Ficha física: estatura y mediciones del mes (arriba, para no tener que bajar)
+    if (a.rol !== 'admin') {
+      var md = P.meds || [], mesAct = hoy().slice(0, 7), hechoMes = md.some(function (m) { return m.fecha.slice(0, 7) === mesAct; });
+      var ultM = md[md.length - 1], edF = edadDe(a.nacimiento);
+      var dato = function (k, v) { return '<div class="ff-dato"><span>' + k + '</span><strong>' + v + '</strong></div>'; };
+      h += '<section class="seccion ficha-fisica"><div class="ff-cab"><h3 style="margin:0">Ficha física</h3>' +
+        '<span class="estado ' + (hechoMes ? 'activo' : 'pendiente') + '">' + (hechoMes ? 'Medido en ' : 'Falta medir ') + MESES[+mesAct.slice(5, 7) - 1] + '</span></div>' +
+        '<div class="ff-datos">' +
+        '<label class="ff-dato"><span>Estatura</span><span class="ff-est"><input id="p-estatura" type="number" inputmode="numeric" min="100" max="230" step="1" value="' + (a.estatura || '') + '" placeholder="—"> cm</span></label>' +
+        dato('Edad', edF != null ? edF + ' años' : '—') + dato('Objetivo', a.objetivo && OBJETIVOS[a.objetivo] ? OBJETIVOS[a.objetivo] : '—') +
+        dato('Peso', ultM && ultM.peso != null ? fmtNum(ultM.peso) + ' kg' : '—') + dato('Grasa', ultM && ultM.grasa != null ? fmtNum(ultM.grasa) + ' %' : '—') +
+        dato('Cintura', ultM && ultM.cintura != null ? fmtNum(ultM.cintura) + ' cm' : '—') + dato('Brazo', ultM && ultM.brazo != null ? fmtNum(ultM.brazo) + ' cm' : '—') + '</div>';
+      var cp = calorias(a, md, P.rutina);
+      if (!cp.faltan) h += '<p class="peq suave" style="margin:8px 0 0">Calorías estimadas: mantener ~' + cp.tdee.toLocaleString('es-CL') + ' kcal/día · bajar ~' + cp.bajar.toLocaleString('es-CL') + ' kcal/día.</p>';
+      h += P.medAbierta ? '<form id="form-med" class="form-ej" style="margin-top:12px"><h4 style="margin:0 0 8px">Medición de ' + MESES[+mesAct.slice(5, 7) - 1] + '</h4>' +
+        '<div class="campo"><label for="m-fecha">Fecha</label><input id="m-fecha" type="date" required value="' + hoy() + '" max="' + hoy() + '"></div>' +
+        '<div class="fila-2"><div class="campo"><label for="m-peso">Peso (kg)</label><input id="m-peso" type="number" inputmode="decimal" min="20" max="300" step="0.1"></div>' +
+        '<div class="campo"><label for="m-grasa">Grasa (%)</label><input id="m-grasa" type="number" inputmode="decimal" min="3" max="70" step="0.1"></div>' +
+        '<div class="campo"><label for="m-cintura">Cintura (cm)</label><input id="m-cintura" type="number" inputmode="decimal" min="40" max="200" step="0.5"></div>' +
+        '<div class="campo"><label for="m-brazo">Brazo (cm)</label><input id="m-brazo" type="number" inputmode="decimal" min="15" max="70" step="0.5"></div></div>' +
+        '<div class="acciones"><button class="boton" type="submit">Guardar medición</button><button class="boton boton-borde" type="button" data-accion="med-cerrar">Cancelar</button></div></form>' :
+        '<div class="acciones" style="margin-top:12px"><button class="boton boton-chico" type="button" data-accion="med-nueva">+ Medición de ' + MESES[+mesAct.slice(5, 7) - 1] + '</button>' +
+        (md.length ? '<button class="boton-texto" type="button" data-accion="med-historial" style="color:var(--acento)">' + (P.medHist ? 'Ocultar historial' : 'Ver historial (' + md.length + ')') + '</button>' : '') + '</div>';
+      if (P.medHist && md.length) h += '<div class="tabla-med" role="table" style="margin-top:12px"><div class="tm-fila tm-cab" role="row"><span>Fecha</span><span>Peso</span><span>Cintura</span><span>Brazo</span><span>Grasa</span><span></span></div>' +
+        md.slice().reverse().map(function (m) {
+          return '<div class="tm-fila" role="row"><span>' + esc(fmtFecha(m.fecha)) + '</span><span>' + (m.peso != null ? fmtNum(m.peso) + ' kg' : '–') + '</span><span>' + (m.cintura != null ? fmtNum(m.cintura) + ' cm' : '–') +
+            '</span><span>' + (m.brazo != null ? fmtNum(m.brazo) + ' cm' : '–') + '</span><span>' + (m.grasa != null ? fmtNum(m.grasa) + ' %' : '–') +
+            '</span><button class="icono" type="button" data-med-borrar="' + m.id + '" aria-label="Borrar medición del ' + esc(fmtFecha(m.fecha)) + '">' + ic('borrar') + '</button></div>';
+        }).join('') + '</div>';
+      h += '</section>';
+    }
+
     // Rutina (solo se arma si el alumno tiene fecha de mensualidad, aunque esté vencida)
     var sinPlan = a.rol !== 'admin' && !a.vence;
     if (sinPlan) {
@@ -1373,30 +1405,6 @@
         '<span class="peq suave">Se agregan sus días al final; después puedes ajustarlos.</span></div>';
     }
     h += '</section>';
-
-    // Salud: mediciones mensuales que anota el profe
-    if (a.rol !== 'admin') {
-      var md = P.meds || [];
-      h += '<section class="seccion"><h3>Salud y medidas</h3><label class="peq suave est-linea">Estatura <input id="p-estatura" type="number" inputmode="numeric" min="100" max="230" step="1" value="' + (a.estatura || '') + '" placeholder="cm"> cm</label>';
-      if (md.length) {
-        h += '<div class="tabla-med" role="table"><div class="tm-fila tm-cab" role="row"><span>Fecha</span><span>Peso</span><span>Cintura</span><span>Brazo</span><span>Grasa</span><span></span></div>' +
-          md.slice().reverse().map(function (m) {
-            return '<div class="tm-fila" role="row"><span>' + esc(fmtFecha(m.fecha)) + '</span><span>' + (m.peso != null ? fmtNum(m.peso) + ' kg' : '–') + '</span><span>' + (m.cintura != null ? fmtNum(m.cintura) + ' cm' : '–') +
-              '</span><span>' + (m.brazo != null ? fmtNum(m.brazo) + ' cm' : '–') + '</span><span>' + (m.grasa != null ? fmtNum(m.grasa) + ' %' : '–') +
-              '</span><button class="icono" type="button" data-med-borrar="' + m.id + '" aria-label="Borrar medición del ' + esc(fmtFecha(m.fecha)) + '">' + ic('borrar') + '</button></div>';
-          }).join('') + '</div>';
-        var cp = calorias(a, md, P.rutina);
-        if (!cp.faltan) h += '<p class="peq suave" style="margin:8px 0 0">Calorías estimadas: mantener ~' + cp.tdee.toLocaleString('es-CL') + ' kcal/día · bajar ~' + cp.bajar.toLocaleString('es-CL') + ' kcal/día.</p>';
-      } else h += '<p class="suave">Todavía no tiene mediciones. Anota la primera para empezar a ver su progreso.</p>';
-      h += P.medAbierta ? '<form id="form-med" class="form-ej" style="margin-top:12px"><div class="campo"><label for="m-fecha">Fecha</label><input id="m-fecha" type="date" required value="' + hoy() + '" max="' + hoy() + '"></div>' +
-        '<div class="fila-2"><div class="campo"><label for="m-peso">Peso (kg)</label><input id="m-peso" type="number" inputmode="decimal" min="20" max="300" step="0.1"></div>' +
-        '<div class="campo"><label for="m-grasa">Grasa (%)</label><input id="m-grasa" type="number" inputmode="decimal" min="3" max="70" step="0.1"></div>' +
-        '<div class="campo"><label for="m-cintura">Cintura (cm)</label><input id="m-cintura" type="number" inputmode="decimal" min="40" max="200" step="0.5"></div>' +
-        '<div class="campo"><label for="m-brazo">Brazo (cm)</label><input id="m-brazo" type="number" inputmode="decimal" min="15" max="70" step="0.5"></div></div>' +
-        '<div class="acciones"><button class="boton" type="submit">Guardar medición</button><button class="boton boton-borde" type="button" data-accion="med-cerrar">Cancelar</button></div></form>' :
-        '<button class="boton boton-borde boton-chico" type="button" data-accion="med-nueva" style="margin-top:12px">+ Nueva medición</button>';
-      h += '</section>';
-    }
 
     // Avances en fotos (todas: también las que el alumno no quiso mostrar en la página)
     if (a.rol !== 'admin') {
@@ -2023,6 +2031,7 @@
       try { S.perfil = await api.actualizarMiPerfil({ foto: null }); pintarAvatar(); renderPerfil(); aviso('Foto quitada'); } catch (e) { aviso(errorTxt(e)); }
       return;
     }
+    if (d.accion === 'med-historial') { P.medHist = !P.medHist; return renderAlumnoProfe(); }
     if (d.accion === 'med-nueva' || d.accion === 'med-cerrar') { P.medAbierta = d.accion === 'med-nueva'; renderAlumnoProfe(); if (P.medAbierta) document.getElementById('m-peso').focus(); return; }
     if (d.medBorrar) {
       if (!confirmar(t, 'Toca de nuevo para borrar')) return;
