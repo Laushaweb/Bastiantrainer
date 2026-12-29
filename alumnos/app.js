@@ -733,7 +733,14 @@
     var f = prev.reduce(function (m, r) { return r.fecha > m ? r.fecha : m; }, '');
     return { fecha: f, regs: prev.filter(function (r) { return r.fecha === f; }).sort(function (a, b) { return a.serie - b.serie; }) };
   }
-  function ejListo(e) { return regsHoy(e.id).length >= e.series; }
+  // Un ejercicio está listo cuando cada una de sus series (1..N) tiene registro hoy; se cuentan series distintas,
+  // así un toque doble nunca adelanta el ejercicio
+  function seriesHechas(e) {
+    var vistas = {};
+    regsHoy(e.id).forEach(function (r) { if (r.serie >= 1 && r.serie <= e.series) vistas[r.serie] = true; });
+    return Object.keys(vistas).length;
+  }
+  function ejListo(e) { return seriesHechas(e) >= e.series; }
 
   // Días de la rutina en orden de la semana (lunes a domingo); los que no tienen día asignado van al final
   function ordenarDias(ds) {
@@ -1005,8 +1012,18 @@
     return null;
   }
 
+  var seriesEnCurso = {};
   async function guardarSerie(ejId, serie, forzarCheck) {
     if (S.previa) return;
+    var clave = ejId + '-' + serie;
+    if (seriesEnCurso[clave]) return;          // toque doble mientras se guarda: se ignora
+    seriesEnCurso[clave] = true;
+    var btnS = app.querySelector('[data-ej="' + ejId + '"] [data-check="' + serie + '"]');
+    if (btnS && !forzarCheck) btnS.classList.add('guardando');
+    try { await guardarSerieAhora(ejId, serie, forzarCheck); }
+    finally { delete seriesEnCurso[clave]; if (btnS) btnS.classList.remove('guardando'); }
+  }
+  async function guardarSerieAhora(ejId, serie, forzarCheck) {
     var e = ejercicioPorId(ejId);
     var fila = app.querySelector('[data-ej="' + ejId + '"] tr[data-serie="' + serie + '"]');
     var inKg = fila.querySelector('[data-campo=kg]'), inR = fila.querySelector('[data-campo=reps]');
@@ -1017,13 +1034,13 @@
     try {
       if (existe && !forzarCheck) {          // desmarcar
         await api.borrarRegistro(reg);
-        S.regs = S.regs.filter(function (r) { return r !== existe; });
+        S.regs = S.regs.filter(function (r) { return !(r.ejercicio_id === ejId && r.fecha === reg.fecha && r.serie === serie); });
         renderAlumno();
         return;
       }
       var g = await api.guardarRegistro(reg);
       if (!forzarCheck) S.verVideo = null;
-      S.regs = S.regs.filter(function (r) { return r !== existe; });
+      S.regs = S.regs.filter(function (r) { return !(r.ejercicio_id === ejId && r.fecha === reg.fecha && r.serie === serie); });
       S.regs.unshift(g);
       var eraUltima = !forzarCheck && serie === e.series;
       var dia = S.rutina.find(function (d) { return d.id === S.diaSel; });
