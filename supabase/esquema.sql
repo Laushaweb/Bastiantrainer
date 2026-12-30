@@ -383,3 +383,16 @@ create policy "mediciones ver propias o admin" on public.mediciones for select t
 create policy "mediciones anotar admin" on public.mediciones for insert to authenticated with check (public.es_admin());
 create policy "mediciones corregir admin" on public.mediciones for update to authenticated using (public.es_admin()) with check (public.es_admin());
 create policy "mediciones borrar admin" on public.mediciones for delete to authenticated using (public.es_admin());
+
+-- ---------- Estado del alumno según la fecha de la mensualidad (dic 2026) ----------
+-- Sin fecha = "Sin mensualidad", fecha pasada = "Vencido", si no = "Activo".
+create or replace function public.plan_activo() returns boolean
+language sql stable security definer set search_path to 'public' as $$
+  select exists (
+    select 1 from perfiles
+    where id = auth.uid()
+      and vence is not null
+      and vence >= (now() at time zone 'America/Santiago')::date
+  );
+$$;
+update public.perfiles set activo = (vence is not null) where rol <> 'admin';

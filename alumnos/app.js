@@ -619,11 +619,12 @@
 
   function estadoDe(p) {
     if (p.rol === 'admin') return 'admin';
-    if (!p.activo) return 'pendiente';
-    if (p.vence && p.vence < hoy()) return 'vencido';
+    // El estado sale solo de la fecha de la mensualidad
+    if (!p.vence) return 'pendiente';
+    if (p.vence < hoy()) return 'vencido';
     return 'activo';
   }
-  var ESTADO_TXT = { admin: 'Coach', pendiente: 'Pendiente', vencido: 'Vencido', activo: 'Activo' };
+  var ESTADO_TXT = { admin: 'Coach', pendiente: 'Sin mensualidad', vencido: 'Vencido', activo: 'Activo' };
 
   // ---------- Bienvenida sin mensualidad activa ----------
   var planesCache = null, vigilar = null;
@@ -1201,7 +1202,7 @@
     var lista = P.alumnos.filter(function (a) { return a.rol !== 'admin'; });
     var cuenta = { todos: lista.length, pendiente: 0, activo: 0, vencido: 0, coach: P.alumnos.length - lista.length };
     lista.forEach(function (a) { cuenta[estadoDe(a)]++; });
-    var filtros = [['todos', 'Todos'], ['pendiente', 'Pendientes'], ['activo', 'Activos'], ['vencido', 'Vencidos']];
+    var filtros = [['todos', 'Todos'], ['pendiente', 'Sin mensualidad'], ['activo', 'Activos'], ['vencido', 'Vencidos']];
     app.innerHTML = cabeceraPanel('alumnos') +
       '<div class="filtros" role="group" aria-label="Filtrar alumnos" style="margin-top:14px">' + filtros.map(function (f) {
         return '<button class="chip" type="button" data-filtro="' + f[0] + '" aria-pressed="' + (P.filtro === f[0]) + '">' + f[1] + '<small>' + cuenta[f[0]] + '</small></button>';
@@ -1210,7 +1211,7 @@
       (fotosPendientes() ? '<button class="aviso-fotos" type="button" data-vista="avances">' + ic('camara') + '<span>' + fotosPendientes() +
         (fotosPendientes() === 1 ? ' foto nueva' : ' fotos nuevas') + ' para aprobar en Avances</span>›</button>' : '') +
       '<ul class="lista" id="lista-alumnos"></ul>' +
-      (cuenta.pendiente ? '' : '<p class="peq suave" style="margin-top:20px">Los alumnos crean su cuenta en esta misma página y aparecen aquí como pendientes para que los actives.</p>');
+      (cuenta.pendiente ? '' : '<p class="peq suave" style="margin-top:20px">Los alumnos crean su cuenta en esta misma página y aparecen aquí como «Sin mensualidad» hasta que les pongas la fecha.</p>');
     pintarLista();
   }
 
@@ -1299,7 +1300,7 @@
       return '<li style="display:flex;align-items:center;gap:4px"><button class="alumno-fila" type="button" data-alumno="' + esc(a.id) + '" style="flex:1;min-width:0">' +
         '<span class="avatar" aria-hidden="true">' + esc(iniciales(a.nombre)) + '</span>' +
         '<span class="ej-info"><span class="ej-nombre">' + esc(a.nombre || '(sin nombre)') + '</span><span class="ej-meta" style="overflow-wrap:anywhere">' + esc(a.telefono ? fmtTel(a.telefono) : a.email) +
-        (a.vence ? ' · vence ' + esc(fmtFecha(a.vence)) : (a.rol !== 'admin' ? ' · <span style="color:var(--alerta)">sin mensualidad</span>' : '')) + '</span></span>' +
+        (a.vence ? ' · ' + (a.vence < hoy() ? 'venció ' : 'vence ') + esc(fmtFecha(a.vence)) : '') + '</span></span>' +
         '<span class="estado ' + e + '">' + ESTADO_TXT[e] + '</span></button>' +
         (a.telefono ? '<a class="icono icono-wa" href="' + esc(waA(a.telefono, mensajeAlumno(a))) + '" target="_blank" rel="noopener" aria-label="WhatsApp a ' + esc(a.nombre) + '">' + ic('whatsapp') + '</a>' : '') + '</li>';
     }).join('') : '<li class="suave" style="padding:20px 4px">No hay alumnos en esta lista.</li>';
@@ -1352,12 +1353,11 @@
 
     // Plan (solo alumnos)
     if (a.rol !== 'admin') h += '<form class="tarjeta" id="form-plan">' +
-      '<label style="display:flex;align-items:center;gap:12px;min-height:44px;margin-bottom:10px;font-weight:700;cursor:pointer">' +
-      '<input type="checkbox" id="p-activo" style="width:24px;min-height:24px;height:24px;accent-color:var(--acento)"' + (a.activo ? ' checked' : '') + '> Cuenta activa (pagó)</label>' +
-      '<div class="campo"><label for="p-vence">Plan vence el</label>' +
+      '<p style="margin:0 0 10px;font-weight:700">Mensualidad</p>' +
+      '<div class="campo"><label for="p-vence">Vence el</label>' +
       '<div style="display:flex;gap:8px"><input type="date" id="p-vence" value="' + esc(a.vence || '') + '" style="flex:1">' +
       '<button class="boton boton-borde boton-chico" type="button" data-accion="mas-mes" style="min-height:48px">+1 mes</button></div>' +
-      '<span class="peq suave">Usa <strong>+1 mes</strong> al recibir el pago. <button class="boton-texto" type="button" data-accion="sin-fecha" style="min-height:32px;padding:0 4px;color:var(--acento)">Quitar fecha</button></span></div>' +
+      '<span class="peq suave">Usa <strong>+1 mes</strong> al recibir el pago. Sin fecha queda «Sin mensualidad». <button class="boton-texto" type="button" data-accion="sin-fecha" style="min-height:32px;padding:0 4px;color:var(--acento)">Quitar fecha</button></span></div>' +
       '<div class="acciones"><button class="boton" type="submit">Guardar plan</button>' +
       '<button class="boton boton-borde" type="button" data-accion="previa">' + ic('play') + 'Ver como alumno</button></div></form>';
 
@@ -2208,7 +2208,7 @@
       return abrirPanel();
     }
     if (d.accion === 'sin-fecha') { document.getElementById('p-vence').value = ''; return; }
-    if (d.accion === 'mas-mes') { var v = document.getElementById('p-vence'); v.value = sumarMes(v.value || P.sel.vence || ''); document.getElementById('p-activo').checked = true; return; }
+    if (d.accion === 'mas-mes') { var v = document.getElementById('p-vence'); v.value = sumarMes(v.value || P.sel.vence || ''); return; }
     if (d.accion === 'previa') {
       S.alumno = P.sel; S.previa = true; S.diaSel = null;
       window.scrollTo(0, 0);
@@ -2438,9 +2438,9 @@
     }
     if (f.id === 'form-plan') {
       ev.preventDefault();
-      var c = { activo: document.getElementById('p-activo').checked, vence: document.getElementById('p-vence').value || null };
+      var venceN = document.getElementById('p-vence').value || null, c = { activo: !!venceN, vence: venceN };
       // En iPhone, tocar el campo de fecha pone "hoy" solo: pedir confirmación si queda vencido o venciendo hoy
-      if (c.activo && c.vence && c.vence <= hoy()) {
+      if (c.vence && c.vence <= hoy()) {
         var bt = f.querySelector('button[type=submit]');
         if (!confirmar(bt, c.vence === hoy() ? 'Ojo: la mensualidad vencería HOY. Toca Guardar de nuevo si es correcto' : 'Ojo: esa fecha ya pasó. Toca Guardar de nuevo si es correcto')) return;
       }
